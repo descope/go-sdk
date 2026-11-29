@@ -2189,3 +2189,72 @@ func TestDeleteXAASettingsErrorMissingTenantID(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "tenantID")
 }
+
+func TestSSOConfigureDefaultFgaRelations(t *testing.T) {
+	relation := &descope.FGAGroupMappingRelation{Resource: "r1", RelationDefinition: "admin", Namespace: "company"}
+	configures := map[string]func(m *managementService, relations []*descope.FGAGroupMappingRelation) error{
+		"saml": func(m *managementService, relations []*descope.FGAGroupMappingRelation) error {
+			settings := authOnlySAMLSettings(nil)
+			settings.DefaultFgaRelations = relations
+			return m.SSO().ConfigureSAMLSettings(context.Background(), "abc", settings, "", nil, "somessoid")
+		},
+		"saml by metadata": func(m *managementService, relations []*descope.FGAGroupMappingRelation) error {
+			return m.SSO().ConfigureSAMLSettingsByMetadata(context.Background(), "abc", &descope.SSOSAMLSettingsByMetadata{
+				IdpMetadataURL:      "https://idp.example.com/metadata",
+				DefaultFgaRelations: relations,
+			}, "", nil, "somessoid")
+		},
+		"oidc": func(m *managementService, relations []*descope.FGAGroupMappingRelation) error {
+			return m.SSO().ConfigureOIDCSettings(context.Background(), "abc", &descope.SSOOIDCSettings{
+				Name:                "provider",
+				ClientID:            "client-id",
+				DefaultFgaRelations: relations,
+			}, nil, "somessoid")
+		},
+		"xaa": func(m *managementService, relations []*descope.FGAGroupMappingRelation) error {
+			return m.SSO().ConfigureXAASettings(context.Background(), "abc", &descope.SSOXAASettings{
+				DefaultFgaRelations: relations,
+			}, "somessoid")
+		},
+	}
+	cases := map[string]struct {
+		relations   []*descope.FGAGroupMappingRelation
+		wantSent    bool
+		wantReplace bool
+	}{
+		"empty clears":       {relations: []*descope.FGAGroupMappingRelation{}, wantReplace: true},
+		"nil keeps":          {relations: nil},
+		"non-empty replaces": {relations: []*descope.FGAGroupMappingRelation{relation}, wantSent: true},
+	}
+	for endpoint, configure := range configures {
+		for name, tc := range cases {
+			t.Run(endpoint+"/"+name, func(t *testing.T) {
+				called := false
+				mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+					called = true
+					req := map[string]any{}
+					require.NoError(t, helpers.ReadBody(r, &req))
+					target := req
+					if endpoint != "xaa" {
+						require.NotContains(t, req, "replaceDefaultFgaRelations", "the flag belongs under settings")
+						var ok bool
+						target, ok = req["settings"].(map[string]any)
+						require.True(t, ok)
+					}
+					if tc.wantReplace {
+						assert.Equal(t, true, target["replaceDefaultFgaRelations"])
+					} else {
+						assert.NotContains(t, target, "replaceDefaultFgaRelations")
+					}
+					if tc.wantSent {
+						assert.Equal(t, []any{map[string]any{"resource": "r1", "relationDefinition": "admin", "namespace": "company"}}, target["defaultFgaRelations"])
+					} else if tc.relations == nil {
+						assert.NotContains(t, target, "defaultFgaRelations")
+					}
+				}))
+				require.NoError(t, configure(mgmt, tc.relations))
+				require.True(t, called)
+			})
+		}
+	}
+}
