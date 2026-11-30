@@ -158,6 +158,7 @@ type SSOSAMLSettingsResponse struct {
 	GroupsPriority                  []string                    `json:"groupsPriority,omitempty"` // list of group names in priority order (first = highest priority)
 	RedirectURL                     string                      `json:"redirectUrl,omitempty"`
 	FgaMappings                     map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations             []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies
 	ConfigFGATenantIDResourcePrefix string                      `json:"configFGATenantIDResourcePrefix,omitempty"`
 	ConfigFGATenantIDResourceSuffix string                      `json:"configFGATenantIDResourceSuffix,omitempty"`
 	LastSuccessTestTime             int32                       `json:"lastSuccessTestTime,omitempty"` // epoch seconds of the last successful SSO test login on this configuration (read-only)
@@ -177,6 +178,7 @@ type SSOSAMLSettings struct {
 	DefaultSSORoles                 []string                    `json:"defaultSSORoles,omitempty"` // roles names; nil keeps the stored roles, an empty non-nil slice clears them
 	GroupsPriority                  []string                    `json:"groupsPriority,omitempty"`  // list of group names in priority order (first = highest priority)
 	FgaMappings                     map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations             []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
 	ConfigFGATenantIDResourcePrefix string                      `json:"configFGATenantIDResourcePrefix,omitempty"`
 	ConfigFGATenantIDResourceSuffix string                      `json:"configFGATenantIDResourceSuffix,omitempty"`
 
@@ -234,6 +236,7 @@ type SSOSAMLSettingsByMetadata struct {
 	DefaultSSORoles                 []string                    `json:"defaultSSORoles,omitempty"` // roles names; nil keeps the stored roles, an empty non-nil slice clears them
 	GroupsPriority                  []string                    `json:"groupsPriority,omitempty"`  // list of group names in priority order (first = highest priority)
 	FgaMappings                     map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations             []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
 	ConfigFGATenantIDResourcePrefix string                      `json:"configFGATenantIDResourcePrefix,omitempty"`
 	ConfigFGATenantIDResourceSuffix string                      `json:"configFGATenantIDResourceSuffix,omitempty"`
 
@@ -317,6 +320,7 @@ type SSOOIDCSettings struct {
 	DefaultSSORoles      []string                    `json:"defaultSSORoles,omitempty"` // roles names; on configure nil keeps the stored roles, an empty non-nil slice clears them
 	GroupsPriority       []string                    `json:"groupsPriority,omitempty"`  // list of group names in priority order (first = highest priority)
 	FgaMappings          map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations  []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
 	LastSuccessTestTime  int32                       `json:"lastSuccessTestTime,omitempty"` // epoch seconds of the last successful SSO test login on this configuration (read-only, ignored on configure)
 
 	// AuthenticationOnly classifies the configuration as verifying identity only: a login through it
@@ -2110,7 +2114,8 @@ type SSOXAASettings struct {
 	RoleMappings         []*RoleMapping              `json:"roleMappings,omitempty"`
 	DefaultSSORoles      []string                    `json:"defaultSSORoles,omitempty"`
 	FgaMappings          map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
-	GroupsPriority       []string                    `json:"groupsPriority,omitempty"` // list of group names in priority order (first = highest priority)
+	DefaultFgaRelations  []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
+	GroupsPriority       []string                    `json:"groupsPriority,omitempty"`      // list of group names in priority order (first = highest priority)
 	GroupPriorityEnabled bool                        `json:"groupPriorityEnabled,omitempty"`
 	AllowOverrideRoles   bool                        `json:"allowOverrideRoles,omitempty"`
 	ProviderID           string                      `json:"providerID,omitempty"` // selected IdP provider template id (display metadata; mirrors SSOSAMLSettings providerID)
@@ -2138,6 +2143,7 @@ type SSOXAASettingsResponse struct {
 	GroupsMapping        []*GroupsMapping            `json:"groupsMapping,omitempty"`
 	DefaultSSORoles      []string                    `json:"defaultSSORoles,omitempty"`
 	FgaMappings          map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations  []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies
 	GroupsPriority       []string                    `json:"groupsPriority,omitempty"`
 	GroupPriorityEnabled bool                        `json:"groupPriorityEnabled,omitempty"`
 	AllowOverrideRoles   bool                        `json:"allowOverrideRoles,omitempty"`

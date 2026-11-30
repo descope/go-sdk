@@ -126,6 +126,7 @@ func (s *sso) ConfigureSAMLSettings(ctx context.Context, tenantID string, settin
 	if clearsDefaultSSORoles(settings.DefaultSSORoles) {
 		req["settings"].(map[string]any)["replaceDefaultSSORoles"] = true
 	}
+	addDefaultFgaRelations(req["settings"].(map[string]any), settings.DefaultFgaRelations)
 	_, err := s.client.DoPostRequest(ctx, api.Routes.ManagementSSOSAMLSettings(), req, nil, "")
 	return err
 }
@@ -199,6 +200,7 @@ func (s *sso) ConfigureSAMLSettingsByMetadata(ctx context.Context, tenantID stri
 	if clearsDefaultSSORoles(settings.DefaultSSORoles) {
 		req["settings"].(map[string]any)["replaceDefaultSSORoles"] = true
 	}
+	addDefaultFgaRelations(req["settings"].(map[string]any), settings.DefaultFgaRelations)
 	_, err := s.client.DoPostRequest(ctx, api.Routes.ManagementSSOSAMLSettingsByMetadata(), req, nil, "")
 	return err
 }
@@ -260,15 +262,13 @@ func (s *sso) ConfigureOIDCSettings(ctx context.Context, tenantID string, settin
 		return utils.NewInvalidArgumentError("settings")
 	}
 
-	var reqSettings any = settings
-	if clearsDefaultSSORoles(settings.DefaultSSORoles) {
-		// the settings struct is marshaled as is, so the flag rides along in a wrapper rather than
-		// becoming a public field callers could set on their own
-		reqSettings = struct {
-			*descope.SSOOIDCSettings
-			ReplaceDefaultSSORoles bool `json:"replaceDefaultSSORoles"`
-		}{settings, true}
-	}
+	// the settings struct is marshaled as is, so the flags ride along in a wrapper rather than
+	// becoming public fields callers could set on their own
+	reqSettings := struct {
+		*descope.SSOOIDCSettings
+		ReplaceDefaultSSORoles     bool `json:"replaceDefaultSSORoles,omitempty"`
+		ReplaceDefaultFgaRelations bool `json:"replaceDefaultFgaRelations,omitempty"`
+	}{settings, clearsDefaultSSORoles(settings.DefaultSSORoles), clearsDefaultFgaRelations(settings.DefaultFgaRelations)}
 	req := map[string]any{
 		"tenantId": tenantID,
 		"settings": reqSettings,
@@ -456,6 +456,23 @@ func clearsDefaultSSORoles(roles []string) bool {
 	return roles != nil && len(roles) == 0
 }
 
+// clearsDefaultFgaRelations is clearsDefaultSSORoles for the default FGA relations.
+func clearsDefaultFgaRelations(relations []*descope.FGAGroupMappingRelation) bool {
+	return relations != nil && len(relations) == 0
+}
+
+// addDefaultFgaRelations sends the default FGA relations only when the caller set them, with
+// replaceDefaultFgaRelations when the slice is empty so it clears the stored ones.
+func addDefaultFgaRelations(target map[string]any, relations []*descope.FGAGroupMappingRelation) {
+	if relations == nil {
+		return
+	}
+	target["defaultFgaRelations"] = relations
+	if clearsDefaultFgaRelations(relations) {
+		target["replaceDefaultFgaRelations"] = true
+	}
+}
+
 func parseFgaMappings(fgaMappings map[string]*descope.FGAGroupMapping) map[string]any {
 	res := map[string]any{}
 	for g, groupMappings := range fgaMappings {
@@ -528,6 +545,7 @@ func (s *sso) ConfigureXAASettings(ctx context.Context, tenantID string, setting
 	if len(fgaMappings) > 0 {
 		req["fgaMappings"] = fgaMappings
 	}
+	addDefaultFgaRelations(req, settings.DefaultFgaRelations)
 	if settings.ProviderID != "" {
 		req["providerID"] = settings.ProviderID
 	}

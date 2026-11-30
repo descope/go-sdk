@@ -1390,6 +1390,13 @@ samlSettings := &descope.SSOSAMLSettingsByMetadata{
 // You can pass ssoID in case using multi SSO and you want to configure specific SSO configuration
 err = descopeClient.Management.SSO().ConfigureSAMLSettingsByMetadata(context.Background(), tenantID, samlSettings, redirectURL, domain)
 
+// DefaultFgaRelations grants FGA relations to every user who logs in through this SSO configuration
+// when no FGA group mapping applies. It works the same on the metadata, OIDC and XAA settings. nil keeps
+// the stored relations; an empty non-nil slice clears them.
+samlSettings.DefaultFgaRelations = []*descope.FGAGroupMappingRelation{
+	{Resource: "resource1", RelationDefinition: "viewer", Namespace: "namespace1"},
+}
+
 // Descope signs the SAML AuthnRequest it sends to the IdP. A few IdPs reject a signed request because
 // their trusted provider entry holds no signing certificate for Descope - set DisableSignRequest on the
 // settings (available on both variants above) to send the request unsigned for that configuration only.
