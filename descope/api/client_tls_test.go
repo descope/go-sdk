@@ -128,6 +128,20 @@ func TestTLSEnforcement(t *testing.T) {
 		assert.Equal(t, uint16(tls.VersionTLS13), transport.TLSClientConfig.MinVersion)
 	})
 
+	t.Run("NilInheritedConfigCreated", func(t *testing.T) {
+		dt := http.DefaultTransport.(*http.Transport)
+		// Clone runs the transport's one-time HTTP/2 setup, which may fill in TLSClientConfig. Run it first so
+		// the nil set below is what NewClient clones.
+		_ = dt.Clone()
+		orig := dt.TLSClientConfig
+		dt.TLSClientConfig = nil
+		defer func() { dt.TLSClientConfig = orig }()
+
+		transport := NewClient(ClientParams{ProjectID: "test"}).httpClient.(*http.Client).Transport.(*http.Transport)
+		require.NotNil(t, transport.TLSClientConfig)
+		assert.Equal(t, uint16(tls.VersionTLS12), transport.TLSClientConfig.MinVersion)
+	})
+
 	t.Run("WeakerInheritedMinRaised", func(t *testing.T) {
 		dt := http.DefaultTransport.(*http.Transport)
 		orig := dt.TLSClientConfig
