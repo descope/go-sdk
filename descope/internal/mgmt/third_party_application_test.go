@@ -1056,3 +1056,39 @@ func TestThirdPartyApplicationLoadReturnsSessionSettings(t *testing.T) {
 	assert.False(t, *res.SessionSettings.EnableInactivity)
 	assert.Nil(t, res.SessionSettings.InactivityTime)
 }
+
+func TestThirdPartyApplicationCreateRequestError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	id, secret, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc"})
+	require.Error(t, err)
+	require.Empty(t, id)
+	require.Empty(t, secret)
+}
+
+// A response body that is valid JSON but not the expected object makes every response decode fail.
+func TestThirdPartyApplicationMalformedResponse(t *testing.T) {
+	ctx := context.Background()
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not an object"))
+	tpa := mgmt.ThirdPartyApplication()
+
+	_, _, err := tpa.CreateApplication(ctx, &descope.ThirdPartyApplicationRequest{Name: "abc"})
+	require.Error(t, err)
+	_, err = tpa.LoadApplication(ctx, "id1")
+	require.Error(t, err)
+	_, _, err = tpa.LoadAllApplications(ctx, nil)
+	require.Error(t, err)
+	_, err = tpa.GetApplicationSecret(ctx, "id1")
+	require.Error(t, err)
+	_, _, err = tpa.AddApplicationSecret(ctx, "id1", "name", 0)
+	require.Error(t, err)
+	_, err = tpa.RevealApplicationSecret(ctx, "id1", "name")
+	require.Error(t, err)
+	_, err = tpa.RevokeApplicationSecret(ctx, "id1", "name")
+	require.Error(t, err)
+	_, err = tpa.RotateApplicationSecret(ctx, "id1")
+	require.Error(t, err)
+	_, err = tpa.CreateConsent(ctx, &descope.ThirdPartyApplicationConsentCreateRequest{AppID: "app1", UserID: "user1"})
+	require.Error(t, err)
+	_, _, err = tpa.SearchConsents(ctx, &descope.ThirdPartyApplicationConsentSearchOptions{})
+	require.Error(t, err)
+}
