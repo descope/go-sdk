@@ -345,6 +345,9 @@ func makeCreateUpdateThirdPartyApplicationRequest(appRequest *descope.ThirdParty
 		"clientType":           appRequest.ClientType,
 		"forceDpop":            appRequest.ForceDpop,
 	}
+	if appRequest.SessionSettings != nil {
+		req["sessionSettings"] = appRequest.SessionSettings
+	}
 	// Sent only when set: on update an absent field keeps the stored value, while false or an empty createdBy
 	// would reset it for callers that never set these fields.
 	if appRequest.Agentic {
@@ -405,6 +408,9 @@ func makePatchThirdPartyApplicationRequest(appRequest *descope.PatchThirdPartyAp
 	}
 	if appRequest.CreatedBy != nil {
 		res["createdBy"] = *appRequest.CreatedBy
+	}
+	if appRequest.SessionSettings != nil {
+		res["sessionSettings"] = appRequest.SessionSettings
 	}
 	return res
 }
