@@ -959,3 +959,136 @@ func TestAllThirdPartyApplicationsLoadByCreatedByAndAgentic(t *testing.T) {
 	assert.NotContains(t, body, "createdBy")
 	assert.NotContains(t, body, "agentic")
 }
+
+func TestThirdPartyApplicationCreateUpdateSessionSettings(t *testing.T) {
+	enableInactivity := true
+	inactivityTime := int32(30)
+	inactivityTimeUnit := "minutes"
+	settings := &descope.ThirdPartyApplicationSessionSettings{
+		Enabled:                       true,
+		RefreshTokenExpiration:        7,
+		RefreshTokenExpirationUnit:    "days",
+		SessionTokenExpiration:        10,
+		SessionTokenExpirationUnit:    "minutes",
+		KeySessionTokenExpiration:     1,
+		KeySessionTokenExpirationUnit: "hours",
+		UserTemplateID:                "UT1",
+		KeyTemplateID:                 "KT1",
+		EnableInactivity:              &enableInactivity,
+		InactivityTime:                &inactivityTime,
+		InactivityTimeUnit:            &inactivityTimeUnit,
+	}
+	expected := map[string]any{
+		"enabled":                       true,
+		"refreshTokenExpiration":        float64(7),
+		"refreshTokenExpirationUnit":    "days",
+		"sessionTokenExpiration":        float64(10),
+		"sessionTokenExpirationUnit":    "minutes",
+		"keySessionTokenExpiration":     float64(1),
+		"keySessionTokenExpirationUnit": "hours",
+		"userTemplateId":                "UT1",
+		"keyTemplateId":                 "KT1",
+		"enableInactivity":              true,
+		"inactivityTime":                float64(30),
+		"inactivityTimeUnit":            "minutes",
+	}
+
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux", "cleartext": "secret"}))
+
+	_, _, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc", SessionSettings: settings})
+	require.NoError(t, err)
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc", SessionSettings: settings}))
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc"}))
+
+	require.Len(t, bodies, 3)
+	assert.Equal(t, expected, bodies[0]["sessionSettings"])
+	assert.Equal(t, expected, bodies[1]["sessionSettings"])
+	assert.NotContains(t, bodies[2], "sessionSettings")
+}
+
+func TestThirdPartyApplicationPatchSessionSettings(t *testing.T) {
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux"}))
+
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:              "id1",
+		SessionSettings: &descope.ThirdPartyApplicationSessionSettings{Enabled: true, SessionTokenExpiration: 5, SessionTokenExpirationUnit: "minutes"},
+	}))
+	description := "desc"
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{ID: "id1", Description: &description}))
+
+	require.Len(t, bodies, 2)
+	assert.Equal(t, map[string]any{"enabled": true, "sessionTokenExpiration": float64(5), "sessionTokenExpirationUnit": "minutes"}, bodies[0]["sessionSettings"])
+	assert.NotContains(t, bodies[1], "sessionSettings")
+}
+
+func TestThirdPartyApplicationLoadReturnsSessionSettings(t *testing.T) {
+	response := map[string]any{
+		"id":   "id1",
+		"name": "abc",
+		"sessionSettings": map[string]any{
+			"enabled":                    true,
+			"refreshTokenExpiration":     7,
+			"refreshTokenExpirationUnit": "days",
+			"userTemplateId":             "UT1",
+			"enableInactivity":           false,
+		},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
+
+	res, err := mgmt.ThirdPartyApplication().LoadApplication(context.Background(), "id1")
+	require.NoError(t, err)
+	require.NotNil(t, res.SessionSettings)
+	assert.True(t, res.SessionSettings.Enabled)
+	assert.EqualValues(t, 7, res.SessionSettings.RefreshTokenExpiration)
+	assert.Equal(t, "days", res.SessionSettings.RefreshTokenExpirationUnit)
+	assert.Equal(t, "UT1", res.SessionSettings.UserTemplateID)
+	require.NotNil(t, res.SessionSettings.EnableInactivity)
+	assert.False(t, *res.SessionSettings.EnableInactivity)
+	assert.Nil(t, res.SessionSettings.InactivityTime)
+}
+
+func TestThirdPartyApplicationCreateRequestError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	id, secret, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc"})
+	require.Error(t, err)
+	require.Empty(t, id)
+	require.Empty(t, secret)
+}
+
+// A response body that is valid JSON but not the expected object makes every response decode fail.
+func TestThirdPartyApplicationMalformedResponse(t *testing.T) {
+	ctx := context.Background()
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not an object"))
+	tpa := mgmt.ThirdPartyApplication()
+
+	_, _, err := tpa.CreateApplication(ctx, &descope.ThirdPartyApplicationRequest{Name: "abc"})
+	require.Error(t, err)
+	_, err = tpa.LoadApplication(ctx, "id1")
+	require.Error(t, err)
+	_, _, err = tpa.LoadAllApplications(ctx, nil)
+	require.Error(t, err)
+	_, err = tpa.GetApplicationSecret(ctx, "id1")
+	require.Error(t, err)
+	_, _, err = tpa.AddApplicationSecret(ctx, "id1", "name", 0)
+	require.Error(t, err)
+	_, err = tpa.RevealApplicationSecret(ctx, "id1", "name")
+	require.Error(t, err)
+	_, err = tpa.RevokeApplicationSecret(ctx, "id1", "name")
+	require.Error(t, err)
+	_, err = tpa.RotateApplicationSecret(ctx, "id1")
+	require.Error(t, err)
+	_, err = tpa.CreateConsent(ctx, &descope.ThirdPartyApplicationConsentCreateRequest{AppID: "app1", UserID: "user1"})
+	require.Error(t, err)
+	_, _, err = tpa.SearchConsents(ctx, &descope.ThirdPartyApplicationConsentSearchOptions{})
+	require.Error(t, err)
+}

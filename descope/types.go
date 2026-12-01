@@ -2158,6 +2158,28 @@ type SSOXAAAllSettingsResponse struct {
 	XAASettings []*SSOXAASettingsResponse `json:"XAASettings,omitempty"`
 }
 
+// ThirdPartyApplicationSessionSettings overrides the project's token lifetimes for a single third party application.
+//
+// Enabled - when false the project-level session settings apply and the other fields are ignored.
+// Expiration units are one of: "seconds", "minutes", "hours", "days", "weeks".
+// UserTemplateID / KeyTemplateID - JWT templates used for tokens issued to users / access keys through the application.
+// EnableInactivity, InactivityTime and InactivityTimeUnit - reject a refresh after the client stays unused for this long.
+// They apply only when Enabled is true; nil leaves them unset.
+type ThirdPartyApplicationSessionSettings struct {
+	Enabled                       bool    `json:"enabled,omitempty"`
+	RefreshTokenExpiration        int32   `json:"refreshTokenExpiration,omitempty"`
+	RefreshTokenExpirationUnit    string  `json:"refreshTokenExpirationUnit,omitempty"`
+	SessionTokenExpiration        int32   `json:"sessionTokenExpiration,omitempty"`
+	SessionTokenExpirationUnit    string  `json:"sessionTokenExpirationUnit,omitempty"`
+	KeySessionTokenExpiration     int32   `json:"keySessionTokenExpiration,omitempty"`
+	KeySessionTokenExpirationUnit string  `json:"keySessionTokenExpirationUnit,omitempty"`
+	UserTemplateID                string  `json:"userTemplateId,omitempty"`
+	KeyTemplateID                 string  `json:"keyTemplateId,omitempty"`
+	EnableInactivity              *bool   `json:"enableInactivity,omitempty"`
+	InactivityTime                *int32  `json:"inactivityTime,omitempty"`
+	InactivityTimeUnit            *string `json:"inactivityTimeUnit,omitempty"`
+}
+
 type ThirdPartyApplication struct {
 	ID                   string                                    `json:"id"`
 	Name                 string                                    `json:"name"`
@@ -2180,6 +2202,8 @@ type ThirdPartyApplication struct {
 	ForceDpop bool `json:"forceDpop,omitempty"`
 	// Agentic reports whether the application is a client in the Agentic Identity Hub.
 	Agentic bool `json:"agentic,omitempty"`
+	// SessionSettings is the application's token lifetime override; nil or Enabled false means the project settings apply.
+	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
 	// CreatedBy is the application's owner as the console shows it: the display name of the user who created it or
 	// was later set as its owner (their name, or else their email, login ID or user ID).
 	CreatedBy string `json:"createdBy,omitempty"`
@@ -2209,6 +2233,9 @@ type ThirdPartyApplicationRequest struct {
 	// Agentic makes the application a client in the Agentic Identity Hub, the same as creating it there. On update,
 	// false leaves the stored value; use PatchApplication to turn it off.
 	Agentic bool `json:"agentic,omitempty"`
+	// SessionSettings overrides the project's token lifetimes for this application. Update replaces the whole app,
+	// so pass the current settings on update.
+	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
 	// CreatedBy sets the project user who owns the application (the console's Owner), given as a user ID or a login
 	// ID; the application stores that user's display name. Setting it needs a management key with the users read
 	// role. On create it defaults to the caller. On update, empty leaves the stored value; use PatchApplication to
@@ -2238,6 +2265,8 @@ type PatchThirdPartyApplicationRequest struct {
 	ForceDpop *bool `json:"forceDpop,omitempty"`
 	// Agentic makes the application a client in the Agentic Identity Hub (true) or removes it from there (false).
 	Agentic *bool `json:"agentic,omitempty"`
+	// SessionSettings, when set, replaces the application's session settings as a whole.
+	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
 	// CreatedBy sets the project user who owns the application (the console's Owner), given as a user ID or a login
 	// ID; the application stores that user's display name. Setting it needs a management key with the users read
 	// role. An empty string clears it.

@@ -2103,6 +2103,19 @@ err = tc.DescopeClient().Management.ThirdPartyApplication().UpdateApplication(co
 newName := "my new name"
 err = tc.DescopeClient().Management.ThirdPartyApplication().PatchApplication(context.TODO(), &descope.PatchThirdPartyApplicationRequest{ID: "my-id", Name: &newName})
 
+// Override the project's token lifetimes for a single application (also accepted on create and update).
+// Patching SessionSettings replaces the application's session settings as a whole.
+err = tc.DescopeClient().Management.ThirdPartyApplication().PatchApplication(context.TODO(), &descope.PatchThirdPartyApplicationRequest{
+	ID: "my-id",
+	SessionSettings: &descope.ThirdPartyApplicationSessionSettings{
+		Enabled:                    true,
+		SessionTokenExpiration:     10,
+		SessionTokenExpirationUnit: "minutes",
+		RefreshTokenExpiration:     7,
+		RefreshTokenExpirationUnit: "days",
+	},
+})
+
 // Load third party application by id
 app, err = tc.DescopeClient().Management.ThirdPartyApplication().LoadApplication(context.Background(), "appId")
 
