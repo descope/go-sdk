@@ -1132,8 +1132,8 @@ type Project interface {
 	ImportSnapshotAsync(ctx context.Context, req *descope.ImportSnapshotRequest) (*descope.ImportSnapshotAsyncResponse, error)
 
 	// Returns the status of an import started with ImportSnapshotAsync and each step that
-	// started. Once the status is completed or failed it can be read only once, and the
-	// next call for the same import ID fails as not found.
+	// started. Only the caller that started the import can read its status. Once the status
+	// is completed or failed it can be read only once.
 	GetImportSnapshotProcess(ctx context.Context, importID string) (*descope.ImportSnapshotProcess, error)
 
 	// Validates a snapshot by performing an import dry run and reporting any validation
