@@ -1972,6 +1972,31 @@ if err != nil {
 }
 ```
 
+Large snapshots can be imported asynchronously, polling until the import completes or fails.
+The final status can be read only once, and only one import runs per project at a time.
+
+```go
+started, err := descopeClient.Management.Project().ImportSnapshotAsync(context.Background(), importReq)
+if err != nil {
+	// handle failure to start the import, e.g. another import is already running
+}
+for {
+	process, err := descopeClient.Management.Project().GetImportSnapshotProcess(context.Background(), started.ImportID)
+	if err != nil {
+		// handle failure to get the import status
+		break
+	}
+	if process.Status == descope.ImportSnapshotStatusCompleted {
+		break
+	}
+	if process.Status == descope.ImportSnapshotStatusFailed {
+		// check process.Error and the Failures of each step in process.Steps, then retry with the full snapshot
+		break
+	}
+	time.Sleep(5 * time.Second)
+}
+```
+
 ### Manage SSO Applications
 
 You can create, update, delete or load sso applications:

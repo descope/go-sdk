@@ -2,6 +2,7 @@ package mgmt
 
 import (
 	"context"
+	"net/url"
 
 	"github.com/descope/go-sdk/descope"
 	"github.com/descope/go-sdk/descope/api"
@@ -88,7 +89,7 @@ func (p *project) ExportSnapshot(ctx context.Context, req *descope.ExportSnapsho
 	return &export, nil
 }
 
-func (p *project) ImportSnapshot(ctx context.Context, req *descope.ImportSnapshotRequest) error {
+func validateSnapshotExcludes(req *descope.ImportSnapshotRequest) error {
 	for _, ex := range req.Excludes {
 		switch ex {
 		case descope.SnapshotExcludeLists:
@@ -97,8 +98,38 @@ func (p *project) ImportSnapshot(ctx context.Context, req *descope.ImportSnapsho
 			return descope.ErrInvalidArguments.WithMessage("The excludes argument contains an unknown value: %q", string(ex))
 		}
 	}
+	return nil
+}
+
+func (p *project) ImportSnapshot(ctx context.Context, req *descope.ImportSnapshotRequest) error {
+	if err := validateSnapshotExcludes(req); err != nil {
+		return err
+	}
 	_, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectImportSnapshot(), req, nil, "")
 	return err
+}
+
+func (p *project) ImportSnapshotAsync(ctx context.Context, req *descope.ImportSnapshotRequest) (*descope.ImportSnapshotAsyncResponse, error) {
+	if err := validateSnapshotExcludes(req); err != nil {
+		return nil, err
+	}
+	var started descope.ImportSnapshotAsyncResponse
+	if _, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectImportSnapshotAsync(), req, &api.HTTPRequest{ResBodyObj: &started}, ""); err != nil {
+		return nil, err
+	}
+	return &started, nil
+}
+
+func (p *project) GetImportSnapshotProcess(ctx context.Context, importID string) (*descope.ImportSnapshotProcess, error) {
+	if importID == "" {
+		return nil, utils.NewInvalidArgumentError("importID")
+	}
+	var process descope.ImportSnapshotProcess
+	uri := api.Routes.ManagementProjectImportSnapshotAsync() + "/" + url.PathEscape(importID)
+	if _, err := p.client.DoGetRequest(ctx, uri, &api.HTTPRequest{ResBodyObj: &process}, ""); err != nil {
+		return nil, err
+	}
+	return &process, nil
 }
 
 func (p *project) ValidateSnapshot(ctx context.Context, req *descope.ValidateSnapshotRequest) (*descope.ValidateSnapshotResponse, error) {
