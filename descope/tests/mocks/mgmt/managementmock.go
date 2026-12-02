@@ -1995,6 +1995,14 @@ type MockProject struct {
 	ImportSnapshotAssert func(req *descope.ImportSnapshotRequest)
 	ImportSnapshotError  error
 
+	ImportSnapshotAsyncAssert   func(req *descope.ImportSnapshotRequest)
+	ImportSnapshotAsyncResponse *descope.ImportSnapshotAsyncResponse
+	ImportSnapshotAsyncError    error
+
+	GetImportSnapshotProcessAssert   func(importID string)
+	GetImportSnapshotProcessResponse *descope.ImportSnapshotProcess
+	GetImportSnapshotProcessError    error
+
 	ValidateSnapshotAssert   func(req *descope.ValidateSnapshotRequest)
 	ValidateSnapshotError    error
 	ValidateSnapshotResponse *descope.ValidateSnapshotResponse
@@ -2029,6 +2037,20 @@ func (m *MockProject) ImportSnapshot(_ context.Context, req *descope.ImportSnaps
 		m.ImportSnapshotAssert(req)
 	}
 	return m.ImportSnapshotError
+}
+
+func (m *MockProject) ImportSnapshotAsync(_ context.Context, req *descope.ImportSnapshotRequest) (*descope.ImportSnapshotAsyncResponse, error) {
+	if m.ImportSnapshotAsyncAssert != nil {
+		m.ImportSnapshotAsyncAssert(req)
+	}
+	return m.ImportSnapshotAsyncResponse, m.ImportSnapshotAsyncError
+}
+
+func (m *MockProject) GetImportSnapshotProcess(_ context.Context, importID string) (*descope.ImportSnapshotProcess, error) {
+	if m.GetImportSnapshotProcessAssert != nil {
+		m.GetImportSnapshotProcessAssert(importID)
+	}
+	return m.GetImportSnapshotProcessResponse, m.GetImportSnapshotProcessError
 }
 
 func (m *MockProject) ValidateSnapshot(_ context.Context, req *descope.ValidateSnapshotRequest) (*descope.ValidateSnapshotResponse, error) {

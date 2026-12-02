@@ -247,6 +247,7 @@ var (
 			projectDelete:                              "mgmt/project/delete",
 			projectExportSnapshot:                      "mgmt/project/snapshot/export",
 			projectImportSnapshot:                      "mgmt/project/snapshot/import",
+			projectImportAsync:                         "mgmt/project/snapshot/import/async",
 			projectValidateSnapshot:                    "mgmt/project/snapshot/validate",
 			auditSearch:                                "mgmt/audit/search",
 			auditCreate:                                "mgmt/audit/event",
@@ -618,6 +619,7 @@ type mgmtEndpoints struct {
 	projectDelete           string
 	projectExportSnapshot   string
 	projectImportSnapshot   string
+	projectImportAsync      string
 	projectValidateSnapshot string
 
 	auditSearch        string
@@ -1614,6 +1616,10 @@ func (e *endpoints) ManagementProjectExportSnapshot() string {
 
 func (e *endpoints) ManagementProjectImportSnapshot() string {
 	return path.Join(e.version, e.mgmt.projectImportSnapshot)
+}
+
+func (e *endpoints) ManagementProjectImportSnapshotAsync() string {
+	return path.Join(e.version, e.mgmt.projectImportAsync)
 }
 
 func (e *endpoints) ManagementProjectValidateSnapshot() string {
