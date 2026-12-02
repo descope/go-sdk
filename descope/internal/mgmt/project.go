@@ -3,7 +3,6 @@ package mgmt
 import (
 	"context"
 	"net/url"
-	"path"
 
 	"github.com/descope/go-sdk/descope"
 	"github.com/descope/go-sdk/descope/api"
@@ -114,13 +113,9 @@ func (p *project) ImportSnapshotAsync(ctx context.Context, req *descope.ImportSn
 	if err := validateSnapshotExcludes(req); err != nil {
 		return nil, err
 	}
-	res, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectImportSnapshotAsync(), req, nil, "")
-	if err != nil {
-		return nil, err
-	}
 	var started descope.ImportSnapshotAsyncResponse
-	if err := utils.Unmarshal([]byte(res.BodyStr), &started); err != nil {
-		return nil, err // notest
+	if _, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectImportSnapshotAsync(), req, &api.HTTPRequest{ResBodyObj: &started}, ""); err != nil {
+		return nil, err
 	}
 	return &started, nil
 }
@@ -130,7 +125,7 @@ func (p *project) GetImportSnapshotProcess(ctx context.Context, importID string)
 		return nil, utils.NewInvalidArgumentError("importID")
 	}
 	var process descope.ImportSnapshotProcess
-	uri := path.Join(api.Routes.ManagementProjectImportSnapshotAsync(), url.PathEscape(importID))
+	uri := api.Routes.ManagementProjectImportSnapshotAsync() + "/" + url.PathEscape(importID)
 	if _, err := p.client.DoGetRequest(ctx, uri, &api.HTTPRequest{ResBodyObj: &process}, ""); err != nil {
 		return nil, err
 	}

@@ -64,88 +64,104 @@ func TestProjectImportWithInvalidExclude(t *testing.T) {
 }
 
 func TestProjectImportAsync(t *testing.T) {
-	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
-		require.Equal(t, http.MethodPost, r.Method)
-		require.Equal(t, "/v1/mgmt/project/snapshot/import/async", r.URL.Path)
-		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
-		req := map[string]any{}
-		require.NoError(t, helpers.ReadBody(r, &req))
-		require.Equal(t, map[string]any{"foo": "bar"}, req["files"])
-		require.Equal(t, []any{"lists"}, req["excludes"])
-		require.Equal(t, map[string]any{"connectors": []any{map[string]any{"id": "c1", "name": "", "type": "", "value": "secret"}}}, req["inputSecrets"])
-	}, map[string]any{"importId": "imp1"}))
-	req := &descope.ImportSnapshotRequest{
-		Files:        map[string]any{"foo": "bar"},
-		Excludes:     []descope.SnapshotExclude{descope.SnapshotExcludeLists},
-		InputSecrets: &descope.SnapshotSecrets{Connectors: []*descope.SnapshotSecret{{ID: "c1", Value: "secret"}}},
-	}
-	res, err := mgmt.Project().ImportSnapshotAsync(context.Background(), req)
-	require.NoError(t, err)
-	require.Equal(t, "imp1", res.ImportID)
-}
+	t.Run("sends the snapshot and returns the import ID", func(t *testing.T) {
+		mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+			require.Equal(t, http.MethodPost, r.Method)
+			require.Equal(t, "/v1/mgmt/project/snapshot/import/async", r.URL.Path)
+			require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+			req := map[string]any{}
+			require.NoError(t, helpers.ReadBody(r, &req))
+			require.Equal(t, map[string]any{"foo": "bar"}, req["files"])
+			require.Equal(t, []any{"lists"}, req["excludes"])
+			require.Equal(t, map[string]any{"connectors": []any{map[string]any{"id": "c1", "name": "", "type": "", "value": "secret"}}}, req["inputSecrets"])
+		}, map[string]any{"importId": "imp1"}))
+		req := &descope.ImportSnapshotRequest{
+			Files:        map[string]any{"foo": "bar"},
+			Excludes:     []descope.SnapshotExclude{descope.SnapshotExcludeLists},
+			InputSecrets: &descope.SnapshotSecrets{Connectors: []*descope.SnapshotSecret{{ID: "c1", Value: "secret"}}},
+		}
+		res, err := mgmt.Project().ImportSnapshotAsync(context.Background(), req)
+		require.NoError(t, err)
+		require.Equal(t, "imp1", res.ImportID)
+	})
 
-func TestProjectImportAsyncWithInvalidExclude(t *testing.T) {
-	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
-	req := &descope.ImportSnapshotRequest{Files: map[string]any{"foo": "bar"}, Excludes: []descope.SnapshotExclude{"pikachu"}}
-	res, err := mgmt.Project().ImportSnapshotAsync(context.Background(), req)
-	require.ErrorContains(t, err, "pikachu")
-	require.Nil(t, res)
-}
+	t.Run("rejects an unknown exclude", func(t *testing.T) {
+		mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+		req := &descope.ImportSnapshotRequest{Files: map[string]any{"foo": "bar"}, Excludes: []descope.SnapshotExclude{"pikachu"}}
+		res, err := mgmt.Project().ImportSnapshotAsync(context.Background(), req)
+		require.ErrorContains(t, err, "pikachu")
+		require.Nil(t, res)
+	})
 
-func TestProjectImportAsyncConflict(t *testing.T) {
-	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
-	res, err := mgmt.Project().ImportSnapshotAsync(context.Background(), &descope.ImportSnapshotRequest{Files: map[string]any{}})
-	require.Error(t, err)
-	require.Nil(t, res)
+	t.Run("returns the server error", func(t *testing.T) {
+		mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+		res, err := mgmt.Project().ImportSnapshotAsync(context.Background(), &descope.ImportSnapshotRequest{Files: map[string]any{}})
+		require.Error(t, err)
+		require.Nil(t, res)
+	})
+
+	t.Run("rejects an invalid response", func(t *testing.T) {
+		mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not an object"))
+		res, err := mgmt.Project().ImportSnapshotAsync(context.Background(), &descope.ImportSnapshotRequest{Files: map[string]any{}})
+		require.ErrorIs(t, err, descope.ErrInvalidResponse)
+		require.Nil(t, res)
+	})
 }
 
 func TestGetImportSnapshotProcess(t *testing.T) {
-	resBody := map[string]any{
-		"status": "failed",
-		"error":  "boom",
-		"steps": []any{
-			map[string]any{"name": "validate", "status": "completed"},
-			map[string]any{"name": "flows", "status": "failed", "failures": []any{map[string]any{"item": "sign-in", "error": "bad"}}},
-		},
-	}
-	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
-		require.Equal(t, http.MethodGet, r.Method)
-		require.Equal(t, "/v1/mgmt/project/snapshot/import/async/imp1", r.URL.Path)
-		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
-	}, resBody))
-	res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), "imp1")
-	require.NoError(t, err)
-	require.Equal(t, &descope.ImportSnapshotProcess{
-		Status: descope.ImportSnapshotStatusFailed,
-		Error:  "boom",
-		Steps: []*descope.ImportSnapshotStep{
-			{Name: "validate", Status: descope.ImportSnapshotStatusCompleted},
-			{Name: "flows", Status: descope.ImportSnapshotStatusFailed, Failures: []*descope.ImportSnapshotStepFailure{{Item: "sign-in", Error: "bad"}}},
-		},
-	}, res)
-}
+	t.Run("returns the status and steps", func(t *testing.T) {
+		resBody := map[string]any{
+			"status": "failed",
+			"error":  "boom",
+			"steps": []any{
+				map[string]any{"name": "validate", "status": "completed"},
+				map[string]any{"name": "flows", "status": "failed", "failures": []any{map[string]any{"item": "sign-in", "error": "bad"}}},
+			},
+		}
+		mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+			require.Equal(t, http.MethodGet, r.Method)
+			require.Equal(t, "/v1/mgmt/project/snapshot/import/async/imp1", r.URL.Path)
+			require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+		}, resBody))
+		res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), "imp1")
+		require.NoError(t, err)
+		require.Equal(t, &descope.ImportSnapshotProcess{
+			Status: descope.ImportSnapshotStatusFailed,
+			Error:  "boom",
+			Steps: []*descope.ImportSnapshotStep{
+				{Name: "validate", Status: descope.ImportSnapshotStatusCompleted},
+				{Name: "flows", Status: descope.ImportSnapshotStatusFailed, Failures: []*descope.ImportSnapshotStepFailure{{Item: "sign-in", Error: "bad"}}},
+			},
+		}, res)
+	})
 
-func TestGetImportSnapshotProcessEscapesImportID(t *testing.T) {
-	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
-		require.Equal(t, "/v1/mgmt/project/snapshot/import/async/a%2Fb", r.URL.EscapedPath())
-	}, map[string]any{"status": "running"}))
-	res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), "a/b")
-	require.NoError(t, err)
-	require.Equal(t, descope.ImportSnapshotStatusRunning, res.Status)
-}
+	t.Run("keeps the import ID inside the route", func(t *testing.T) {
+		for importID, escapedPath := range map[string]string{
+			"a/b": "/v1/mgmt/project/snapshot/import/async/a%2Fb",
+			"..":  "/v1/mgmt/project/snapshot/import/async/..",
+		} {
+			mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+				require.Equal(t, escapedPath, r.URL.EscapedPath())
+			}, map[string]any{"status": "running"}))
+			res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), importID)
+			require.NoError(t, err)
+			require.Equal(t, descope.ImportSnapshotStatusRunning, res.Status)
+		}
+	})
 
-func TestGetImportSnapshotProcessMissingImportID(t *testing.T) {
-	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
-	res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), "")
-	require.ErrorIs(t, err, descope.ErrInvalidArguments)
-	require.Nil(t, res)
-}
+	t.Run("requires an import ID", func(t *testing.T) {
+		mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+		res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), "")
+		require.ErrorIs(t, err, descope.ErrInvalidArguments)
+		require.Nil(t, res)
+	})
 
-func TestGetImportSnapshotProcessError(t *testing.T) {
-	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
-	res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), "imp1")
-	require.Error(t, err)
-	require.Nil(t, res)
+	t.Run("returns the server error", func(t *testing.T) {
+		mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+		res, err := mgmt.Project().GetImportSnapshotProcess(context.Background(), "imp1")
+		require.Error(t, err)
+		require.Nil(t, res)
+	})
 }
 
 func TestValidateProjectImport(t *testing.T) {
