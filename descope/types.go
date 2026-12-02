@@ -1760,6 +1760,35 @@ type ImportSnapshotRequest struct {
 	Excludes []SnapshotExclude `json:"excludes,omitempty"`
 }
 
+type ImportSnapshotAsyncResponse struct {
+	ImportID string `json:"importId"`
+}
+
+type ImportSnapshotStatus string
+
+const (
+	ImportSnapshotStatusRunning   ImportSnapshotStatus = "running"
+	ImportSnapshotStatusCompleted ImportSnapshotStatus = "completed"
+	ImportSnapshotStatusFailed    ImportSnapshotStatus = "failed"
+)
+
+type ImportSnapshotProcess struct {
+	Status ImportSnapshotStatus  `json:"status"`
+	Error  string                `json:"error,omitempty"`
+	Steps  []*ImportSnapshotStep `json:"steps,omitempty"`
+}
+
+type ImportSnapshotStep struct {
+	Name     string                       `json:"name"`
+	Status   ImportSnapshotStatus         `json:"status"`
+	Failures []*ImportSnapshotStepFailure `json:"failures,omitempty"`
+}
+
+type ImportSnapshotStepFailure struct {
+	Item  string `json:"item,omitempty"`
+	Error string `json:"error"`
+}
+
 type ValidateSnapshotRequest struct {
 	// All project settings and configurations represented as JSON files
 	Files map[string]any `json:"files"`

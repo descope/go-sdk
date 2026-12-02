@@ -1124,6 +1124,18 @@ type Project interface {
 	// found at https://github.com/descope/descopecli
 	ImportSnapshot(ctx context.Context, req *descope.ImportSnapshotRequest) error
 
+	// Starts importing a snapshot like ImportSnapshot without waiting for it to finish, and
+	// returns an import ID to pass to GetImportSnapshotProcess.
+	//
+	// Only one import runs per project at a time, so starting another one while an import is
+	// running fails with a conflict. To retry a failed import, send the full snapshot again.
+	ImportSnapshotAsync(ctx context.Context, req *descope.ImportSnapshotRequest) (*descope.ImportSnapshotAsyncResponse, error)
+
+	// Returns the status of an import started with ImportSnapshotAsync and each step that
+	// started. Once the status is completed or failed it can be read only once, and the
+	// next call for the same import ID fails as not found.
+	GetImportSnapshotProcess(ctx context.Context, importID string) (*descope.ImportSnapshotProcess, error)
+
 	// Validates a snapshot by performing an import dry run and reporting any validation
 	// failures or missing data. This should be called right before ImportSnapshot to
 	// minimize the risk of the import failing.
