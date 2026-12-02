@@ -1984,6 +1984,7 @@ for {
 	process, err := descopeClient.Management.Project().GetImportSnapshotProcess(context.Background(), started.ImportID)
 	if err != nil {
 		// handle failure to get the import status
+		break
 	}
 	if process.Status == descope.ImportSnapshotStatusCompleted {
 		break
