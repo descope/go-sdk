@@ -1057,6 +1057,91 @@ func TestThirdPartyApplicationLoadReturnsSessionSettings(t *testing.T) {
 	assert.Nil(t, res.SessionSettings.InactivityTime)
 }
 
+func TestThirdPartyApplicationCreateUpdateTokenHookSettings(t *testing.T) {
+	settings := &descope.ThirdPartyApplicationTokenHookSettings{
+		FlowID:    "token-hook",
+		Grants:    []string{"client_credentials", "refresh_token"},
+		TimeoutMs: 3000,
+		FailOpen:  true,
+	}
+	expected := map[string]any{
+		"flowId":    "token-hook",
+		"grants":    []any{"client_credentials", "refresh_token"},
+		"timeoutMs": float64(3000),
+		"failOpen":  true,
+	}
+
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux", "cleartext": "secret"}))
+
+	_, _, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc", TokenHookSettings: settings})
+	require.NoError(t, err)
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc", TokenHookSettings: settings}))
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc"}))
+
+	require.Len(t, bodies, 3)
+	assert.Equal(t, expected, bodies[0]["tokenHookSettings"])
+	assert.Equal(t, expected, bodies[1]["tokenHookSettings"])
+	assert.NotContains(t, bodies[2], "tokenHookSettings")
+}
+
+func TestThirdPartyApplicationPatchTokenHookSettings(t *testing.T) {
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux"}))
+
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:                "id1",
+		TokenHookSettings: &descope.ThirdPartyApplicationTokenHookSettings{FlowID: "token-hook", Grants: []string{"jwt_bearer"}},
+	}))
+	// An empty FlowID removes the hook, so the field is still sent.
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:                "id1",
+		TokenHookSettings: &descope.ThirdPartyApplicationTokenHookSettings{},
+	}))
+	description := "desc"
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{ID: "id1", Description: &description}))
+
+	require.Len(t, bodies, 3)
+	assert.Equal(t, map[string]any{"flowId": "token-hook", "grants": []any{"jwt_bearer"}}, bodies[0]["tokenHookSettings"])
+	assert.Equal(t, map[string]any{}, bodies[1]["tokenHookSettings"])
+	assert.NotContains(t, bodies[2], "tokenHookSettings")
+}
+
+func TestThirdPartyApplicationLoadReturnsTokenHookSettings(t *testing.T) {
+	response := map[string]any{
+		"id":   "id1",
+		"name": "abc",
+		"tokenHookSettings": map[string]any{
+			"flowId":    "token-hook",
+			"grants":    []string{"client_credentials", "token_exchange"},
+			"timeoutMs": 1500,
+			"failOpen":  true,
+		},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
+
+	res, err := mgmt.ThirdPartyApplication().LoadApplication(context.Background(), "id1")
+	require.NoError(t, err)
+	require.NotNil(t, res.TokenHookSettings)
+	assert.Equal(t, "token-hook", res.TokenHookSettings.FlowID)
+	assert.Equal(t, []string{"client_credentials", "token_exchange"}, res.TokenHookSettings.Grants)
+	assert.EqualValues(t, 1500, res.TokenHookSettings.TimeoutMs)
+	assert.True(t, res.TokenHookSettings.FailOpen)
+
+	mgmt = newTestMgmt(nil, helpers.DoOkWithBody(nil, map[string]any{"id": "id2", "name": "abc"}))
+	res, err = mgmt.ThirdPartyApplication().LoadApplication(context.Background(), "id2")
+	require.NoError(t, err)
+	assert.Nil(t, res.TokenHookSettings)
+}
+
 func TestThirdPartyApplicationCreateRequestError(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
 	id, secret, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc"})
