@@ -2209,6 +2209,23 @@ type ThirdPartyApplicationSessionSettings struct {
 	InactivityTimeUnit            *string `json:"inactivityTimeUnit,omitempty"`
 }
 
+// ThirdPartyApplicationTokenHookSettings runs a management flow before the token endpoint issues an access token for
+// a third party application, to add or remove claims or reject the request. Available only when the inbound app
+// token hook is enabled for the project.
+//
+// FlowID - the management flow to run. An empty FlowID removes the hook.
+// Grants - the grants that run the hook: "client_credentials", "token_exchange", "jwt_bearer", "refresh_token".
+// At least one is required when FlowID is set.
+// TimeoutMs - how long the token request waits for the flow, in milliseconds. 0 uses the default (2000), max 5000.
+// FailOpen - when true, a flow that fails or times out issues the token without the hook's changes. When false (the
+// default) the token request fails.
+type ThirdPartyApplicationTokenHookSettings struct {
+	FlowID    string   `json:"flowId,omitempty"`
+	Grants    []string `json:"grants,omitempty"`
+	TimeoutMs int32    `json:"timeoutMs,omitempty"`
+	FailOpen  bool     `json:"failOpen,omitempty"`
+}
+
 type ThirdPartyApplication struct {
 	ID                   string                                    `json:"id"`
 	Name                 string                                    `json:"name"`
@@ -2233,6 +2250,9 @@ type ThirdPartyApplication struct {
 	Agentic bool `json:"agentic,omitempty"`
 	// SessionSettings is the application's token lifetime override; nil or Enabled false means the project settings apply.
 	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
+	// TokenHookSettings is the management flow that runs before an access token is issued for the application; nil
+	// means no hook.
+	TokenHookSettings *ThirdPartyApplicationTokenHookSettings `json:"tokenHookSettings,omitempty"`
 	// CreatedBy is the application's owner as the console shows it: the display name of the user who created it or
 	// was later set as its owner (their name, or else their email, login ID or user ID).
 	CreatedBy string `json:"createdBy,omitempty"`
@@ -2265,6 +2285,9 @@ type ThirdPartyApplicationRequest struct {
 	// SessionSettings overrides the project's token lifetimes for this application. Update replaces the whole app,
 	// so pass the current settings on update.
 	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
+	// TokenHookSettings runs a management flow before an access token is issued for the application. On update, nil
+	// leaves the stored hook; send it with an empty FlowID to remove the hook.
+	TokenHookSettings *ThirdPartyApplicationTokenHookSettings `json:"tokenHookSettings,omitempty"`
 	// CreatedBy sets the project user who owns the application (the console's Owner), given as a user ID or a login
 	// ID; the application stores that user's display name. Setting it needs a management key with the users read
 	// role. On create it defaults to the caller. On update, empty leaves the stored value; use PatchApplication to
@@ -2296,6 +2319,9 @@ type PatchThirdPartyApplicationRequest struct {
 	Agentic *bool `json:"agentic,omitempty"`
 	// SessionSettings, when set, replaces the application's session settings as a whole.
 	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
+	// TokenHookSettings, when set, replaces the application's token hook as a whole; an empty FlowID removes the
+	// hook. nil leaves it untouched.
+	TokenHookSettings *ThirdPartyApplicationTokenHookSettings `json:"tokenHookSettings,omitempty"`
 	// CreatedBy sets the project user who owns the application (the console's Owner), given as a user ID or a login
 	// ID; the application stores that user's display name. Setting it needs a management key with the users read
 	// role. An empty string clears it.

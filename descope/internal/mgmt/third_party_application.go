@@ -348,6 +348,10 @@ func makeCreateUpdateThirdPartyApplicationRequest(appRequest *descope.ThirdParty
 	if appRequest.SessionSettings != nil {
 		req["sessionSettings"] = appRequest.SessionSettings
 	}
+	// Sent only when set: on update an absent tokenHookSettings keeps the stored hook.
+	if appRequest.TokenHookSettings != nil {
+		req["tokenHookSettings"] = appRequest.TokenHookSettings
+	}
 	// Sent only when set: on update an absent field keeps the stored value, while false or an empty createdBy
 	// would reset it for callers that never set these fields.
 	if appRequest.Agentic {
@@ -411,6 +415,9 @@ func makePatchThirdPartyApplicationRequest(appRequest *descope.PatchThirdPartyAp
 	}
 	if appRequest.SessionSettings != nil {
 		res["sessionSettings"] = appRequest.SessionSettings
+	}
+	if appRequest.TokenHookSettings != nil {
+		res["tokenHookSettings"] = appRequest.TokenHookSettings
 	}
 	return res
 }
