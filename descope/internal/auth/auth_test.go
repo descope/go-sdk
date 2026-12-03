@@ -1897,38 +1897,62 @@ func TestSetCookieNamesDefaultsUsedWhenPrimaryEmpty(t *testing.T) {
 	assert.Contains(t, ap.GetSessionCookieNameWithFallback(), descope.SessionCookieName)
 }
 
-const refreshAsSessionMessage = "refresh token cannot be used as a session token"
+const (
+	refreshAsSessionMessage = "refresh token cannot be used as a session token"
+	notSessionMessage       = "token is not a session token"
+)
 
 func TestValidateSessionWithToken_TokenPurpose(t *testing.T) {
 	signingKey, _ := dpopNewKeyPair(t)
 	a := dpopNewAuthForKey(t, signingKey)
+	ctx := context.Background()
 
-	tests := []struct {
-		name     string
-		claims   map[string]any
-		rejected bool
-	}{
-		{name: "session refresh token (drn=DSR)", claims: map[string]any{"drn": descope.RefreshCookieName}, rejected: true},
-		{name: "OAuth refresh token (token_type=refresh_token, no drn)", claims: map[string]any{"drn": nil, "token_type": "refresh_token"}, rejected: true},
-		{name: "session token (drn=DS)", claims: nil},
-		{name: "inbound app access token (token_type=access_token, no drn)", claims: map[string]any{"drn": nil, "token_type": "access_token"}},
-		{name: "token with no drn and no token_type", claims: map[string]any{"drn": nil}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ok, token, err := a.ValidateSessionWithToken(context.Background(), dpopSignSessionJWT(t, signingKey, tt.claims))
-			if tt.rejected {
-				require.ErrorIs(t, err, descope.ErrInvalidToken)
-				assert.Contains(t, err.Error(), refreshAsSessionMessage)
-				assert.False(t, ok)
-				assert.Nil(t, token)
-				return
-			}
-			require.NoError(t, err)
-			assert.True(t, ok)
-			assert.Equal(t, "someuser", token.ID)
-		})
-	}
+	ok, token, err := a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, nil))
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "someuser", token.ID)
+
+	ok, token, err = a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, map[string]any{"drn": nil, "token_type": "access_token"}))
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "someuser", token.ID)
+
+	ok, token, err = a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, map[string]any{"drn": nil, "token_type": "id_token"}))
+	require.ErrorIs(t, err, descope.ErrInvalidToken)
+	assert.Contains(t, err.Error(), notSessionMessage)
+	assert.False(t, ok)
+	assert.Nil(t, token)
+
+	ok, token, err = a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, map[string]any{"drn": descope.RefreshCookieName}))
+	require.ErrorIs(t, err, descope.ErrInvalidToken)
+	assert.Contains(t, err.Error(), refreshAsSessionMessage)
+	assert.False(t, ok)
+	assert.Nil(t, token)
+
+	ok, token, err = a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, map[string]any{"drn": nil, "token_type": "refresh_token"}))
+	require.ErrorIs(t, err, descope.ErrInvalidToken)
+	assert.Contains(t, err.Error(), refreshAsSessionMessage)
+	assert.False(t, ok)
+	assert.Nil(t, token)
+
+	// device tokens carry no drn or token_type
+	ok, token, err = a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, map[string]any{"drn": nil, "dtd": "device"}))
+	require.ErrorIs(t, err, descope.ErrInvalidToken)
+	assert.Contains(t, err.Error(), notSessionMessage)
+	assert.False(t, ok)
+	assert.Nil(t, token)
+
+	ok, token, err = a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, map[string]any{"drn": nil, "dfp": "fingerprint"}))
+	require.ErrorIs(t, err, descope.ErrInvalidToken)
+	assert.Contains(t, err.Error(), notSessionMessage)
+	assert.False(t, ok)
+	assert.Nil(t, token)
+
+	ok, token, err = a.ValidateSessionWithToken(ctx, dpopSignSessionJWT(t, signingKey, map[string]any{"drn": nil}))
+	require.ErrorIs(t, err, descope.ErrInvalidToken)
+	assert.Contains(t, err.Error(), notSessionMessage)
+	assert.False(t, ok)
+	assert.Nil(t, token)
 }
 
 func TestValidateSessionWithRequest_BearerRefreshToken_Rejected(t *testing.T) {
