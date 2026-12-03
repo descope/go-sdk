@@ -292,6 +292,7 @@ const (
 	claimRoles         = "roles"
 	claimTokenType     = "token_type"
 	tokenTypeRefresh   = "refresh_token"
+	tokenTypeAccess    = "access_token"
 )
 
 var (

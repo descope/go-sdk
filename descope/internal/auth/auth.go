@@ -542,11 +542,19 @@ func (auth *authenticationService) validateSession(_ context.Context, sessionTok
 	if isRefreshToken(token) {
 		return false, nil, descope.ErrInvalidToken.WithMessage("refresh token cannot be used as a session token")
 	}
+	if !isSessionToken(token) {
+		return false, nil, descope.ErrInvalidToken.WithMessage("token is not a session token")
+	}
 	return true, token, nil
 }
 
 func isRefreshToken(token *descope.Token) bool {
 	return token.Claims[claimAttributeName] == descope.RefreshCookieName || token.Claims[claimTokenType] == tokenTypeRefresh
+}
+
+// isSessionToken allows only session kinds, so other project-signed JWTs fail closed
+func isSessionToken(token *descope.Token) bool {
+	return token.Claims[claimAttributeName] == descope.SessionCookieName || token.Claims[claimTokenType] == tokenTypeAccess
 }
 
 // Refresh Session
