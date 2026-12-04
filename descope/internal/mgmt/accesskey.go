@@ -64,7 +64,7 @@ func (a *accessKey) Update(ctx context.Context, id, name string, description *st
 		body["roleNames"] = roles
 	}
 	if tenants != nil {
-		body["keyTenants"] = makeAssociatedTenantList(tenants)
+		body["keyTenantsList"] = map[string]any{"items": makeAssociatedTenantList(tenants)}
 	}
 	if customClaims != nil {
 		body["customClaims"] = customClaims

@@ -1278,7 +1278,7 @@ func makePatchUserRequest(loginID string, req *descope.PatchUserRequest) map[str
 		res["roleNames"] = *req.Roles
 	}
 	if req.Tenants != nil {
-		res["userTenants"] = makeAssociatedTenantList(*req.Tenants)
+		res["userTenantsList"] = map[string]any{"items": makeAssociatedTenantList(*req.Tenants)}
 	}
 	if req.CustomAttributes != nil {
 		res["customAttributes"] = req.CustomAttributes
@@ -1308,7 +1308,7 @@ func makePatchUserRequest(loginID string, req *descope.PatchUserRequest) map[str
 		res["additionalLoginIds"] = *req.AdditionalLoginIDs
 	}
 	if req.FamilyAssociations != nil {
-		res["familyAssociations"] = makeAssociatedFamilyList(*req.FamilyAssociations)
+		res["familyAssociationsList"] = map[string]any{"items": makeAssociatedFamilyList(*req.FamilyAssociations)}
 	}
 	return res
 }
