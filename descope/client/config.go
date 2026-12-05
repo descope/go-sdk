@@ -90,6 +90,16 @@ func (c *Config) setProjectID() string {
 	return c.ProjectID
 }
 
+func (c *Config) pinnedToNonMLDSAKey() bool {
+	if c.PublicKey == "" {
+		return false
+	}
+	var pinned struct {
+		Kty string `json:"kty"`
+	}
+	return utils.Unmarshal([]byte(c.PublicKey), &pinned) != nil || pinned.Kty != "AKP"
+}
+
 func (c *Config) setPublicKey() string {
 	if c.PublicKey == "" {
 		if publicKey := utils.GetPublicKeyEnvVariable(); publicKey != "" {
