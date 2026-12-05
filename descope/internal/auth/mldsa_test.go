@@ -381,11 +381,11 @@ func (s *mixedKeySet) signSession(t *testing.T, alg string, claims string) strin
 	return string(signed)
 }
 
-func (s *mixedKeySet) refreshSessionCookies(t *testing.T, sessionJWT string) []*http.Cookie {
+func (s *mixedKeySet) refreshSessionCookies(t *testing.T, sessionJWT string, encryptionKeys ...string) []*http.Cookie {
 	refreshJWT := signRS256(t, s.rsaKey, "RS256", "rs256", testClaims("DSR"))
 	body := fmt.Sprintf(`{"sessionJwt":%q,"refreshJwt":%q,"cookiePath":"/"}`, sessionJWT, refreshJWT)
 	keySetBody := fmt.Sprintf(`{"keys":[%s]}`, strings.Join(s.jwks, ","))
-	a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true}, nil, func(r *http.Request) (*http.Response, error) {
+	a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true, JWTEncryptionKeys: encryptionKeys}, nil, func(r *http.Request) (*http.Response, error) {
 		if strings.Contains(r.URL.Path, "/keys/") {
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
 		}
@@ -400,13 +400,13 @@ func (s *mixedKeySet) refreshSessionCookies(t *testing.T, sessionJWT string) []*
 	return recorder.Result().Cookies()
 }
 
-func TestSessionCookieSizeBoundary(t *testing.T) {
+func TestLargeClassicalSessionTokenSetAsCookie(t *testing.T) {
 	keys := newMixedKeySet(t)
 	jwtWithLength := func(length int) string {
 		unpaddedLength := len(keys.signSession(t, "RS256", paddedSessionClaims(0)))
 		for pad := max(0, (length-unpaddedLength)*3/4-6); pad < 8192; pad++ {
 			token := keys.signSession(t, "RS256", paddedSessionClaims(pad))
-			if len(token) == length {
+			if len(token) >= length {
 				return token
 			}
 		}
@@ -421,24 +421,16 @@ func TestSessionCookieSizeBoundary(t *testing.T) {
 		}
 		return nil
 	}
-	nameAndSeparator := len(descope.SessionCookieName) + len("=")
-
-	atLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(3900-nameAndSeparator)))
-	require.NotNil(t, atLimit)
-	assert.NotEmpty(t, atLimit.Value)
-	assert.GreaterOrEqual(t, atLimit.MaxAge, 0)
-
-	overLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(3901-nameAndSeparator)))
-	require.NotNil(t, overLimit)
-	assert.Empty(t, overLimit.Value)
-	assert.Equal(t, -1, overLimit.MaxAge)
-	assert.Equal(t, "/", overLimit.Path)
+	// classical session tokens keep the pre-ML-DSA behavior: no size cap
+	large := findSession(keys.refreshSessionCookies(t, jwtWithLength(4000)))
+	require.NotNil(t, large)
+	assert.NotEmpty(t, large.Value)
+	assert.GreaterOrEqual(t, large.MaxAge, 0)
 }
 
 func TestMLDSASessionTokenNotSetAsCookie(t *testing.T) {
 	keys := newMixedKeySet(t)
 	sessionJWT := keys.signSession(t, mldsa44.String(), testClaims("DS"))
-	require.Less(t, len(descope.SessionCookieName)+len("=")+len(sessionJWT), maxBrowserCookieSize)
 	cookies := keys.refreshSessionCookies(t, sessionJWT)
 	var session, refresh *http.Cookie
 	for _, c := range cookies {
@@ -459,4 +451,28 @@ func TestMLDSASessionTokenNotSetAsCookie(t *testing.T) {
 	assert.False(t, isMLDSAToken(keys.signSession(t, "RS256", testClaims("DS"))))
 	assert.False(t, isMLDSAToken("not-a-jwt"))
 	assert.False(t, isMLDSAToken(`{"payload":"e30","signatures":[]}`))
+}
+
+func TestEncryptedMLDSASessionTokenNotSetAsCookie(t *testing.T) {
+	keys := newMixedKeySet(t)
+	key, keyJWK := newTestJWEKey(t, "current", jweKeyBytes)
+	sessionCookie := func(alg string) *http.Cookie {
+		encrypted := encryptTestToken(t, keys.signSession(t, alg, testClaims("DS")), key)
+		for _, c := range keys.refreshSessionCookies(t, encrypted, keyJWK) {
+			if c.Name == descope.SessionCookieName {
+				return c
+			}
+		}
+		return nil
+	}
+
+	mldsa := sessionCookie(mldsa44.String())
+	require.NotNil(t, mldsa)
+	assert.Empty(t, mldsa.Value)
+	assert.Equal(t, -1, mldsa.MaxAge)
+
+	classical := sessionCookie("RS256")
+	require.NotNil(t, classical)
+	assert.NotEmpty(t, classical.Value)
+	assert.GreaterOrEqual(t, classical.MaxAge, 0)
 }
