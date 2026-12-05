@@ -63,7 +63,6 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 		CertificateVerify:    config.CertificateVerify,
 		RequestTimeout:       config.RequestTimeout,
 		MinTLSVersion:        config.MinTLSVersion,
-		OmitProtocolVersion:  config.PublicKey != "",
 	})
 
 	conf := &auth.AuthParams{
@@ -77,6 +76,7 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 	}
 	conf.SetCookieNames(config.RefreshCookieName, config.FallBackRefreshCookieNames, config.SessionCookieName, config.FallBackSessionCookieNames)
 	provider := auth.NewProvider(authClient, conf)
+	authClient.Conf.SendProtocolVersion = provider.HoldsMLDSAKey
 	authService, err := auth.NewAuthWithProvider(*conf, provider, authClient, config.RequestTokensProvider)
 	if err != nil {
 		return nil, err
@@ -93,7 +93,7 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 		CertificateVerify:    config.CertificateVerify,
 		RequestTimeout:       config.RequestTimeout,
 		MinTLSVersion:        config.MinTLSVersion,
-		OmitProtocolVersion:  config.PublicKey != "",
+		SendProtocolVersion:  provider.HoldsMLDSAKey,
 	})
 
 	if config.ManagementKey != "" {
