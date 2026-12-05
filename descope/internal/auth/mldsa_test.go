@@ -10,7 +10,9 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -156,12 +158,23 @@ func TestMLDSATokenRejected(t *testing.T) {
 		mac.Write(signingInput)
 		return mac.Sum(nil), nil
 	})
+	rsaPubDER, err := x509.MarshalPKIXPublicKey(&keys.rsaKey.PublicKey)
+	require.NoError(t, err)
+	rsaPubPEM := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: rsaPubDER})
+	hmacWithRSAPub := signCompact(t, "HS256", "rs256", testClaims("DS"), func(signingInput []byte) ([]byte, error) {
+		mac := hmac.New(sha256.New, rsaPubPEM)
+		mac.Write(signingInput)
+		return mac.Sum(nil), nil
+	})
+	algNone := signCompact(t, "none", "rs256", testClaims("DS"), func([]byte) ([]byte, error) { return nil, nil })
 
 	tests := map[string]string{
 		"kid not in key set":                            signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "unknown", testClaims("DS")),
 		"header alg RS384 on RS256 key":                 signRS256(t, keys.rsaKey, "RS384", "rs256", testClaims("DS")),
 		"header alg RS256 on ML-DSA-44 key":             signRS256(t, keys.rsaKey, "RS256", "mldsa44", testClaims("DS")),
 		"HS256 with AKP pub as HMAC secret":             hmacWithAKPPub,
+		"HS256 with RSA pub PEM as HMAC secret":         hmacWithRSAPub,
+		"alg none":                                      algNone,
 		"ML-DSA-65 key and token":                       signMLDSA(t, mldsa65Key, "ML-DSA-65", "mldsa65", testClaims("DS")),
 		"ML-DSA-87 key and token":                       signMLDSA(t, mldsa87Key, "ML-DSA-87", "mldsa87", testClaims("DS")),
 		"ML-DSA-87 header on ML-DSA-44 key":             signMLDSA(t, keys.mldsaKey, "ML-DSA-87", "mldsa44", testClaims("DS")),
@@ -380,4 +393,30 @@ func TestSessionCookieSizeBoundary(t *testing.T) {
 	assert.Empty(t, overLimit.Value)
 	assert.Equal(t, -1, overLimit.MaxAge)
 	assert.Equal(t, "/", overLimit.Path)
+}
+
+func TestMLDSASessionTokenNotSetAsCookie(t *testing.T) {
+	keys := newMixedKeySet(t)
+	sessionJWT := keys.signSession(t, mldsa44.String(), testClaims("DS"))
+	require.Less(t, len(descope.SessionCookieName)+len("=")+len(sessionJWT), maxBrowserCookieSize)
+	cookies := keys.refreshSessionCookies(t, sessionJWT)
+	var session, refresh *http.Cookie
+	for _, c := range cookies {
+		switch c.Name {
+		case descope.SessionCookieName:
+			session = c
+		case descope.RefreshCookieName:
+			refresh = c
+		}
+	}
+	require.NotNil(t, session)
+	assert.Empty(t, session.Value)
+	assert.Equal(t, -1, session.MaxAge)
+	require.NotNil(t, refresh)
+	assert.NotEmpty(t, refresh.Value)
+
+	assert.True(t, isMLDSAToken(sessionJWT))
+	assert.False(t, isMLDSAToken(keys.signSession(t, "RS256", testClaims("DS"))))
+	assert.False(t, isMLDSAToken("not-a-jwt"))
+	assert.False(t, isMLDSAToken(`{"payload":"e30","signatures":[]}`))
 }
