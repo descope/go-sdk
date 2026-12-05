@@ -341,11 +341,11 @@ func (s *mixedKeySet) signSession(t *testing.T, alg string, claims string) strin
 	return string(signed)
 }
 
-func (s *mixedKeySet) refreshSessionCookies(t *testing.T, sessionJWT string) []*http.Cookie {
+func (s *mixedKeySet) refreshSessionCookies(t *testing.T, sessionJWT string, encryptionKeys ...string) []*http.Cookie {
 	refreshJWT := signRS256(t, s.rsaKey, "RS256", "rs256", testClaims("DSR"))
 	body := fmt.Sprintf(`{"sessionJwt":%q,"refreshJwt":%q,"cookiePath":"/"}`, sessionJWT, refreshJWT)
 	keySetBody := fmt.Sprintf(`{"keys":[%s]}`, strings.Join(s.jwks, ","))
-	a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true}, nil, func(r *http.Request) (*http.Response, error) {
+	a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true, JWTEncryptionKeys: encryptionKeys}, nil, func(r *http.Request) (*http.Response, error) {
 		if strings.Contains(r.URL.Path, "/keys/") {
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
 		}
@@ -411,4 +411,28 @@ func TestMLDSASessionTokenNotSetAsCookie(t *testing.T) {
 	assert.False(t, isMLDSAToken(keys.signSession(t, "RS256", testClaims("DS"))))
 	assert.False(t, isMLDSAToken("not-a-jwt"))
 	assert.False(t, isMLDSAToken(`{"payload":"e30","signatures":[]}`))
+}
+
+func TestEncryptedMLDSASessionTokenNotSetAsCookie(t *testing.T) {
+	keys := newMixedKeySet(t)
+	key, keyJWK := newTestJWEKey(t, "current", jweKeyBytes)
+	sessionCookie := func(alg string) *http.Cookie {
+		encrypted := encryptTestToken(t, keys.signSession(t, alg, testClaims("DS")), key)
+		for _, c := range keys.refreshSessionCookies(t, encrypted, keyJWK) {
+			if c.Name == descope.SessionCookieName {
+				return c
+			}
+		}
+		return nil
+	}
+
+	mldsa := sessionCookie(mldsa44.String())
+	require.NotNil(t, mldsa)
+	assert.Empty(t, mldsa.Value)
+	assert.Equal(t, -1, mldsa.MaxAge)
+
+	classical := sessionCookie("RS256")
+	require.NotNil(t, classical)
+	assert.NotEmpty(t, classical.Value)
+	assert.GreaterOrEqual(t, classical.MaxAge, 0)
 }

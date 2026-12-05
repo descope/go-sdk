@@ -1032,7 +1032,12 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 			ck := auth.createCookie(tokens[i], jwtResponse)
 			if ck != nil && isSessionToken {
 				// ML-DSA session tokens are never cookies: with the refresh cookie they reach the 8 KB header limit of common proxies
-				if isMLDSAToken(ck.Value) {
+				signed := ck.Value
+				if isEncryptedToken(signed) {
+					// an encrypted token hides its signing algorithm, so check the signed JWT inside (extractTokens already decrypted it once)
+					signed, _ = auth.publicKeysProvider.decryptToken(signed)
+				}
+				if isMLDSAToken(signed) {
 					logger.LogInfo("Session token is ML-DSA signed, not setting it as a cookie")
 					ck.Value = ""
 					ck.MaxAge = -1
