@@ -7,9 +7,9 @@ import (
 
 	"github.com/descope/go-sdk/descope"
 	"github.com/descope/go-sdk/descope/internal/utils"
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwe"
-	"github.com/lestrrat-go/jwx/v2/jwk"
+	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwe"
+	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +18,7 @@ func newTestJWEKey(t *testing.T, kid string, size int) (jwk.Key, string) {
 	raw := make([]byte, size)
 	_, err := rand.Read(raw)
 	require.NoError(t, err)
-	key, err := jwk.FromRaw(raw)
+	key, err := jwk.Import(raw)
 	require.NoError(t, err)
 	if kid != "" {
 		require.NoError(t, key.Set(jwk.KeyIDKey, kid))
@@ -31,10 +31,11 @@ func newTestJWEKey(t *testing.T, kid string, size int) (jwk.Key, string) {
 // encryptTestToken wraps a signed JWT the way Descope does: A256KW, A256GCM, cty JWT, iss and the key's kid
 func encryptTestToken(t *testing.T, signed string, key jwk.Key, options ...jwe.EncryptOption) string {
 	headers := jwe.NewHeaders()
-	require.NoError(t, headers.Set(jwe.KeyIDKey, key.KeyID()))
+	kid, _ := key.KeyID()
+	require.NoError(t, headers.Set(jwe.KeyIDKey, kid))
 	require.NoError(t, headers.Set(jwe.ContentTypeKey, "JWT"))
 	require.NoError(t, headers.Set("iss", "https://api.descope.com/a"))
-	options = append([]jwe.EncryptOption{jwe.WithKey(jwa.A256KW, key), jwe.WithContentEncryption(jwa.A256GCM), jwe.WithProtectedHeaders(headers)}, options...)
+	options = append([]jwe.EncryptOption{jwe.WithKey(jwa.A256KW(), key), jwe.WithContentEncryption(jwa.A256GCM()), jwe.WithProtectedHeaders(headers)}, options...)
 	encrypted, err := jwe.Encrypt([]byte(signed), options...)
 	require.NoError(t, err)
 	return string(encrypted)
@@ -95,8 +96,8 @@ func TestValidateJWTRejectsUndecryptableTokens(t *testing.T) {
 		"unknown kid":              {keys: []string{keyJWK}, token: encryptTestToken(t, jwtTokenValid, unknown)},
 		"wrong key for kid":        {keys: []string{keyJWK}, token: encryptTestToken(t, jwtTokenValid, sameKidOtherKey)},
 		"malformed":                {keys: []string{keyJWK}, token: "a.b.c.d.e"},
-		"other content encryption": {keys: []string{keyJWK}, token: encryptTestToken(t, jwtTokenValid, key, jwe.WithContentEncryption(jwa.A128CBC_HS256))},
-		"compressed":               {keys: []string{keyJWK}, token: encryptTestToken(t, jwtTokenValid, key, jwe.WithCompress(jwa.Deflate))},
+		"other content encryption": {keys: []string{keyJWK}, token: encryptTestToken(t, jwtTokenValid, key, jwe.WithContentEncryption(jwa.A128CBC_HS256()))},
+		"compressed":               {keys: []string{keyJWK}, token: encryptTestToken(t, jwtTokenValid, key, jwe.WithCompress(jwa.Deflate()))},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

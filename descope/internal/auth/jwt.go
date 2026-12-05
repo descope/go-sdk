@@ -11,9 +11,9 @@ import (
 	"github.com/descope/go-sdk/descope/api"
 	"github.com/descope/go-sdk/descope/internal/utils"
 	"github.com/descope/go-sdk/descope/logger"
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jws"
+	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwk"
+	"github.com/lestrrat-go/jwx/v3/jws"
 )
 
 const (
@@ -70,17 +70,24 @@ func (p *Provider) publicKeyExists() bool {
 	return len(p.keySetMap()) > 0 || p.providedKey != nil
 }
 
-func (p *Provider) selectKey(sink jws.KeySink, key jwk.Key) error {
-	if usage := key.KeyUsage(); usage != "" && usage != jwk.ForSignature.String() {
+func (p *Provider) selectKey(sink jws.KeySink, key jwk.Key, tokenAlg jwa.SignatureAlgorithm) error {
+	if usage, _ := key.KeyUsage(); usage != "" && usage != jwk.ForSignature.String() {
 		return nil // notest
 	}
 
-	if v := key.Algorithm(); v.String() != "" {
-		var alg jwa.SignatureAlgorithm
-		if err := alg.Accept(v); err != nil {
-			return descope.ErrPublicKey.WithMessage("Invalid signature algorithm %s: %s", key.Algorithm(), err.Error())
+	if keyAlg, ok := key.Algorithm(); ok && keyAlg.String() != "" {
+		alg, ok := jwa.LookupSignatureAlgorithm(keyAlg.String())
+		if !ok {
+			return descope.ErrPublicKey.WithMessage("Invalid signature algorithm %s", keyAlg.String())
+		}
+		if alg != tokenAlg {
+			return descope.ErrPublicKey.WithMessage("Token algorithm %s does not match key algorithm %s", tokenAlg.String(), alg.String())
 		}
 
+		if mk, ok := key.(*mldsaKey); ok {
+			sink.Key(alg, mk.publicKey)
+			return nil
+		}
 		sink.Key(alg, key)
 		return nil
 	}
@@ -91,9 +98,14 @@ func (p *Provider) selectKey(sink jws.KeySink, key jwk.Key) error {
 func (p *Provider) requestKeys() error {
 	projectID := p.conf.ProjectID
 	keysWrapper := map[string][]map[string]any{}
-	_, err := p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeys(), projectID), &api.HTTPRequest{ResBodyObj: &keysWrapper}, "")
+	_, err := p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeysV3(), projectID), &api.HTTPRequest{ResBodyObj: &keysWrapper}, "")
 	if err != nil {
-		return err
+		logger.LogDebug("Failed to fetch keys from v3, falling back to v2 [%s]", err)
+		keysWrapper = map[string][]map[string]any{}
+		_, err = p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeys(), projectID), &api.HTTPRequest{ResBodyObj: &keysWrapper}, "")
+		if err != nil {
+			return err
+		}
 	}
 	keys := keysWrapper["keys"]
 	tempKeySet := map[string]jwk.Key{}
@@ -104,19 +116,28 @@ func (p *Provider) requestKeys() error {
 			continue
 		}
 
-		jk, err := jwk.ParseKey(b)
-		if err != nil { // notest
+		set, err := jwk.Parse([]byte(`{"keys":[`+string(b)+`]}`), jwk.WithStrictKeySetParsing(false))
+		if err != nil || set.Len() != 1 { // notest
 			logger.LogDebug("Validate failed to parse key [%s]", err)
 			continue
 		}
+		jk, _ := set.Key(0)
 
-		pk, err := jk.PublicKey()
-		if err != nil { // notest
+		var pk jwk.Key
+		if jwk.IsUnsupportedKey(jk) {
+			pk, err = parseMLDSAKey(jk)
+		} else if jk.KeyType() == jwa.OctetSeq() {
+			err = descope.ErrPublicKey.WithMessage("Symmetric key in key set")
+		} else {
+			pk, err = jk.PublicKey()
+		}
+		if err != nil {
 			logger.LogDebug("Validate failed to parse public key [%s]", err)
 			continue
 		}
 
-		tempKeySet[pk.KeyID()] = pk
+		kid, _ := pk.KeyID()
+		tempKeySet[kid] = pk
 	}
 
 	if len(tempKeySet) == 0 {
@@ -151,7 +172,7 @@ func (p *Provider) findKey(kid string) (jwk.Key, error) {
 		return nil, err
 	}
 	if key != nil {
-		if key.KeyID() == kid {
+		if providedKid, _ := key.KeyID(); providedKid == kid {
 			return key, nil
 		}
 		err = descope.ErrPublicKey.WithMessage("Provided public key does not match required public key")
@@ -210,7 +231,11 @@ func (p *Provider) findKey(kid string) (jwk.Key, error) {
 }
 
 func (p *Provider) FetchKeys(_ context.Context, sink jws.KeySink, sig *jws.Signature, _ *jws.Message) error {
-	wantedKid := sig.ProtectedHeaders().KeyID()
+	wantedKid, _ := sig.ProtectedHeaders().KeyID()
+	tokenAlg, ok := sig.ProtectedHeaders().Algorithm()
+	if !ok {
+		return descope.ErrPublicKey.WithMessage("Token has no algorithm")
+	}
 	v, ok := p.cachedKey(wantedKid)
 	if !ok {
 		logger.LogDebug("Key was not found, looking for key id [%s]", wantedKid)
@@ -220,5 +245,5 @@ func (p *Provider) FetchKeys(_ context.Context, sink jws.KeySink, sig *jws.Signa
 			return err
 		}
 	}
-	return p.selectKey(sink, v)
+	return p.selectKey(sink, v, tokenAlg)
 }

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwk"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,10 +19,10 @@ func compactTestProvider(t *testing.T) (*Provider, jwk.Key) {
 	t.Helper()
 	pk, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	require.NoError(t, err)
-	k, err := jwk.FromRaw(pk)
+	k, err := jwk.Import(pk)
 	require.NoError(t, err)
 	require.NoError(t, k.Set(jwk.KeyIDKey, "k1"))
-	require.NoError(t, k.Set(jwk.AlgorithmKey, jwa.ES384))
+	require.NoError(t, k.Set(jwk.AlgorithmKey, jwa.ES384()))
 	pub, err := k.PublicKey()
 	require.NoError(t, err)
 	pubJSON, err := json.Marshal(pub)
@@ -36,7 +36,7 @@ func compactTestSign(t *testing.T, k jwk.Key, exp time.Time) string {
 	require.NoError(t, tok.Set("iss", "https://api.descope.com/P1"))
 	require.NoError(t, tok.Set("sub", "user1"))
 	require.NoError(t, tok.Set("exp", exp))
-	c, err := jwt.Sign(tok, jwt.WithKey(jwa.ES384, k))
+	c, err := jwt.Sign(tok, jwt.WithKey(jwa.ES384(), k))
 	require.NoError(t, err)
 	return string(c)
 }

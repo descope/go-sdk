@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/descope/go-sdk/descope/logger"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 	"golang.org/x/exp/maps"
 )
 
@@ -629,23 +629,41 @@ func NewToken(JWT string, token jwt.Token) *Token {
 		return nil
 	}
 
-	parts := strings.Split(token.Issuer(), "/")
+	issuer, _ := token.Issuer()
+	parts := strings.Split(issuer, "/")
 	projectID := parts[len(parts)-1]
-	sub := token.Subject()
-	subRaw, ok := token.PrivateClaims()["dsub"]
+	sub, _ := token.Subject()
+	claims := privateClaims(token)
+	subRaw, ok := claims["dsub"]
 	if ok {
 		subStr, ok := subRaw.(string)
 		if ok {
 			sub = subStr
 		}
 	}
+	expiration, _ := token.Expiration()
 	return &Token{
 		JWT:        JWT,
 		ID:         sub,
 		ProjectID:  projectID,
-		Expiration: token.Expiration().Unix(),
-		Claims:     token.PrivateClaims(),
+		Expiration: expiration.Unix(),
+		Claims:     claims,
 	}
+}
+
+func privateClaims(token jwt.Token) map[string]any {
+	claims := map[string]any{}
+	for _, name := range token.Keys() {
+		switch name {
+		case jwt.IssuerKey, jwt.SubjectKey, jwt.AudienceKey, jwt.ExpirationKey, jwt.NotBeforeKey, jwt.IssuedAtKey, jwt.JwtIDKey:
+			continue
+		}
+		var value any
+		if token.Get(name, &value) == nil {
+			claims[name] = value
+		}
+	}
+	return claims
 }
 
 type InviteOptions struct {
