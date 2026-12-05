@@ -37,6 +37,7 @@ type Provider struct {
 	attempts       atomic.Uint64             // completed fetch attempts
 	now            func() time.Time
 	encryptionKeys map[string]jwk.Key
+	holdsMLDSAKey  atomic.Bool
 }
 
 func NewProvider(client *api.Client, conf *AuthParams) *Provider {
@@ -98,9 +99,10 @@ func (p *Provider) selectKey(sink jws.KeySink, key jwk.Key, tokenAlg jwa.Signatu
 func (p *Provider) requestKeys() error {
 	projectID := p.conf.ProjectID
 	keysWrapper := map[string][]map[string]any{}
-	_, err := p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeysV3(), projectID), &api.HTTPRequest{ResBodyObj: &keysWrapper}, "")
-	if descope.IsNotFoundError(err) {
-		logger.LogDebug("Keys not found on v3, falling back to v2 [%s]", err)
+	res, err := p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeysV3(), projectID), &api.HTTPRequest{}, "")
+	servesKeySet := err == nil && utils.Unmarshal([]byte(res.BodyStr), &keysWrapper) == nil && keysWrapper["keys"] != nil
+	if descope.IsNotFoundError(err) || (err == nil && !servesKeySet) {
+		logger.LogDebug("Keys not served on v3, falling back to v2 [%s]", err)
 		keysWrapper = map[string][]map[string]any{}
 		_, err = p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeys(), projectID), &api.HTTPRequest{ResBodyObj: &keysWrapper}, "")
 		if err != nil {
@@ -111,6 +113,7 @@ func (p *Provider) requestKeys() error {
 	}
 	keys := keysWrapper["keys"]
 	tempKeySet := map[string]jwk.Key{}
+	holdsMLDSAKey := false
 	for i := range keys {
 		b, err := utils.Marshal(keys[i])
 		if err != nil { // notest
@@ -140,6 +143,9 @@ func (p *Provider) requestKeys() error {
 
 		kid, _ := pk.KeyID()
 		tempKeySet[kid] = pk
+		if _, ok := pk.(*mldsaKey); ok {
+			holdsMLDSAKey = true
+		}
 	}
 
 	if len(tempKeySet) == 0 {
@@ -148,7 +154,12 @@ func (p *Provider) requestKeys() error {
 
 	logger.LogDebug("Refresh keys set with %d key(s)", len(tempKeySet))
 	p.keySet.Store(tempKeySet)
+	p.holdsMLDSAKey.Store(holdsMLDSAKey)
 	return nil
+}
+
+func (p *Provider) HoldsMLDSAKey() bool {
+	return p.holdsMLDSAKey.Load()
 }
 
 func (p *Provider) providedPublicKey() (jwk.Key, error) {

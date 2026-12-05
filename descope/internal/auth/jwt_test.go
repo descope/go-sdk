@@ -241,8 +241,10 @@ func TestEmptyKeysResponseKeepsKeySet(t *testing.T) {
 		_, err := p.findKey("testkey")
 		require.NoError(t, err)
 
-		p.client = api.NewClient(api.ClientParams{ProjectID: "a", DefaultClient: mocks.NewTestClient(func(*http.Request) (*http.Response, error) {
-			s.fetches.Add(1)
+		p.client = api.NewClient(api.ClientParams{ProjectID: "a", DefaultClient: mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
+			if strings.HasPrefix(r.URL.Path, "/v3/") {
+				s.fetches.Add(1)
+			}
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 		})})
 		*clock = clock.Add(keySetTTL)
