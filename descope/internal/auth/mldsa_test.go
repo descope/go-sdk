@@ -264,6 +264,18 @@ func TestKeysFetchedFromV3WithV2Fallback(t *testing.T) {
 			},
 			expectedURLs: []string{"/v3/keys/a", "/v2/keys/a"},
 		},
+		"v3 serves html": {
+			v3Response: func() (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`<!DOCTYPE html><html></html>`))}, nil
+			},
+			expectedURLs: []string{"/v3/keys/a", "/v2/keys/a"},
+		},
+		"v3 serves json without keys": {
+			v3Response: func() (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"ok":true}`))}, nil
+			},
+			expectedURLs: []string{"/v3/keys/a", "/v2/keys/a"},
+		},
 		"v3 server error": {
 			v3Response: func() (*http.Response, error) {
 				return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
@@ -282,14 +294,13 @@ func TestKeysFetchedFromV3WithV2Fallback(t *testing.T) {
 			var urls []string
 			client := api.NewClient(api.ClientParams{ProjectID: "a", DefaultClient: mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
 				urls = append(urls, r.URL.Path)
-				assert.Equal(t, "2", r.Header.Get("x-descope-protocol-version"))
 				if strings.HasPrefix(r.URL.Path, "/v3/") {
 					return test.v3Response()
 				}
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"keys":[` + keys.jwks[0] + `]}`))}, nil
 			})})
 			p := NewProvider(client, &AuthParams{ProjectID: "a"})
-			_, err := ValidateJWT(signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "mldsa44", testClaims("DS")), p)
+			_, err := ValidateJWT(signRS256(t, keys.rsaKey, "RS256", "rs256", testClaims("DS")), p)
 			if test.expectError {
 				require.Error(t, err)
 			} else {
@@ -298,6 +309,35 @@ func TestKeysFetchedFromV3WithV2Fallback(t *testing.T) {
 			assert.Equal(t, test.expectedURLs, urls)
 		})
 	}
+}
+
+func TestProtocolVersionHeaderTracksMLDSAKeyInCachedKeySet(t *testing.T) {
+	keys := newMixedKeySet(t)
+	keysStatus, keysBody := http.StatusInternalServerError, `{}`
+	var lastHeader http.Header
+	client := api.NewClient(api.ClientParams{ProjectID: "a", DefaultClient: mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "/keys/") {
+			return &http.Response{StatusCode: keysStatus, Body: io.NopCloser(strings.NewReader(keysBody))}, nil
+		}
+		lastHeader = r.Header.Clone()
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})})
+	p := NewProvider(client, &AuthParams{ProjectID: "a"})
+	client.Conf.SendProtocolVersion = p.HoldsMLDSAKey
+	protocolVersionAfterFetch := func() string {
+		_ = p.requestKeys()
+		_, err := client.DoPostRequest(context.Background(), "auth/something", nil, nil, "")
+		require.NoError(t, err)
+		return lastHeader.Get("x-descope-protocol-version")
+	}
+
+	assert.Empty(t, protocolVersionAfterFetch(), "failed fetch with nothing cached")
+	keysStatus, keysBody = http.StatusOK, `{"keys":[`+strings.Join(keys.jwks, ",")+`]}`
+	assert.Equal(t, "2", protocolVersionAfterFetch(), "key set with an AKP key")
+	keysStatus = http.StatusInternalServerError
+	assert.Equal(t, "2", protocolVersionAfterFetch(), "failed refresh keeps the cached AKP key")
+	keysStatus, keysBody = http.StatusOK, `{"keys":[`+keys.jwks[0]+`]}`
+	assert.Empty(t, protocolVersionAfterFetch(), "refresh without an AKP key")
 }
 
 func TestKeysFetchFailsWhenV3AndV2Fail(t *testing.T) {
