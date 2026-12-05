@@ -1033,8 +1033,9 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 		if addToCookie {
 			ck := auth.createCookie(tokens[i], jwtResponse)
 			if ck != nil && isSessionToken {
-				if size := len(ck.Name) + len("=") + len(ck.Value); size > maxBrowserCookieSize {
-					logger.LogInfo("Session token exceeds the browser cookie size limit, not setting it as a cookie (cookie size [%d])", size)
+				// ML-DSA session tokens are never cookies: with the refresh cookie they reach the 8 KB header limit of common proxies
+				if size := len(ck.Name) + len("=") + len(ck.Value); size > maxBrowserCookieSize || isMLDSAToken(ck.Value) {
+					logger.LogInfo("Session token is ML-DSA signed or exceeds the browser cookie size limit, not setting it as a cookie (cookie size [%d])", size)
 					ck.Value = ""
 					ck.MaxAge = -1
 					ck.Expires = time.Unix(0, 0)
