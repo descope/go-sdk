@@ -24,8 +24,10 @@ type keysServer struct {
 	during  func() // runs while the fetch is in flight
 }
 
-func (s *keysServer) do(_ *http.Request) (*http.Response, error) {
-	s.fetches.Add(1)
+func (s *keysServer) do(r *http.Request) (*http.Response, error) {
+	if strings.HasPrefix(r.URL.Path, "/v3/keys/") {
+		s.fetches.Add(1)
+	}
 	if s.during != nil {
 		s.during()
 	}

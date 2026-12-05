@@ -63,6 +63,7 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 		CertificateVerify:    config.CertificateVerify,
 		RequestTimeout:       config.RequestTimeout,
 		MinTLSVersion:        config.MinTLSVersion,
+		OmitProtocolVersion:  config.PublicKey != "",
 	})
 
 	conf := &auth.AuthParams{
@@ -92,6 +93,7 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 		CertificateVerify:    config.CertificateVerify,
 		RequestTimeout:       config.RequestTimeout,
 		MinTLSVersion:        config.MinTLSVersion,
+		OmitProtocolVersion:  config.PublicKey != "",
 	})
 
 	if config.ManagementKey != "" {

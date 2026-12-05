@@ -14,10 +14,12 @@ import (
 	"github.com/descope/go-sdk/descope/internal/utils"
 	"github.com/descope/go-sdk/descope/logger"
 	"github.com/descope/go-sdk/descope/sdk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 )
 
 const SKEW = time.Second * 5
+
+const maxBrowserCookieSize = 3900
 
 const (
 	bearerAuthScheme = "bearer"
@@ -1016,9 +1018,11 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 	var sessionToken *descope.Token
 	for i := range tokens {
 		addToCookie := true
+		isSessionToken := false
 		ckn, _ := tokens[i].Claims[claimAttributeName].(string)
 		if slices.Contains(auth.conf.GetSessionCookieNameWithFallback(), ckn) {
 			sessionToken = tokens[i]
+			isSessionToken = true
 			if !auth.conf.SessionJWTViaCookie {
 				addToCookie = false
 			}
@@ -1028,6 +1032,14 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 		}
 		if addToCookie {
 			ck := auth.createCookie(tokens[i], jwtResponse)
+			if ck != nil && isSessionToken {
+				if size := len(ck.Name) + len("=") + len(ck.Value); size > maxBrowserCookieSize {
+					logger.LogInfo("Session token exceeds the browser cookie size limit, not setting it as a cookie (cookie size [%d])", size)
+					ck.Value = ""
+					ck.MaxAge = -1
+					ck.Expires = time.Unix(0, 0)
+				}
+			}
 			if ck != nil {
 				cookies = append(cookies, ck)
 			}
@@ -1101,21 +1113,19 @@ func (auth *authenticationsBase) provideTokens(r *http.Request) (string, string)
 }
 
 func convertTokenError(err error) error {
-	if goErrors.Is(err, jwt.ErrTokenExpired()) {
+	if goErrors.Is(err, jwt.TokenExpiredError()) {
 		return descope.ErrInvalidToken.WithMessage("Token has expired")
 	}
-	if goErrors.Is(err, jwt.ErrTokenNotYetValid()) {
+	if goErrors.Is(err, jwt.TokenNotYetValidError()) {
 		return descope.ErrInvalidToken.WithMessage("Token is not yet valid")
 	}
-	var validationErr jwt.ValidationError
-	if goErrors.As(err, &validationErr) {
+	if goErrors.Is(err, jwt.ValidateError()) {
 		return descope.ErrInvalidToken
 	}
 	if err != nil {
-		if unwrapped := goErrors.Unwrap(err); unwrapped != nil {
-			if de, ok := unwrapped.(*descope.Error); ok {
-				return de
-			}
+		var de *descope.Error
+		if goErrors.As(err, &de) {
+			return de
 		}
 		return descope.ErrInvalidToken.WithMessage("Failed to verify token: %s", err.Error())
 	}

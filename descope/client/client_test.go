@@ -243,3 +243,35 @@ func TestDescopeSDKMock(t *testing.T) {
 	assert.True(t, updateJWTWithCustomClaimsCalled)
 	assert.EqualValues(t, updateJWTWithCustomClaimsResponse, res)
 }
+
+type headerCapturingClient struct {
+	headers http.Header
+}
+
+func (h *headerCapturingClient) Do(req *http.Request) (*http.Response, error) {
+	h.headers = req.Header.Clone()
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+}
+
+func TestProtocolVersionHeaderDependsOnPinnedPublicKey(t *testing.T) {
+	tests := map[string]struct {
+		publicKey string
+		expected  string
+	}{
+		"no pinned key":        {publicKey: "", expected: "2"},
+		"pinned RS256 key":     {publicKey: `{"kty":"RSA","kid":"k","alg":"RS256","n":"AQAB","e":"AQAB"}`, expected: ""},
+		"pinned unparsable":    {publicKey: "not json", expected: ""},
+		"pinned ML-DSA-44 key": {publicKey: `{"kty":"AKP","kid":"k","alg":"ML-DSA-44","pub":"AA"}`, expected: ""},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(descope.EnvironmentVariablePublicKey, "")
+			capture := &headerCapturingClient{}
+			a, err := NewWithConfig(&Config{ProjectID: "a", PublicKey: test.publicKey, DefaultClient: capture})
+			require.NoError(t, err)
+			_, _ = a.Auth.OTP().SignUpOrIn(context.Background(), descope.MethodEmail, "a@b.c", nil)
+			require.NotNil(t, capture.headers)
+			assert.Equal(t, test.expected, capture.headers.Get("x-descope-protocol-version"))
+		})
+	}
+}

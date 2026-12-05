@@ -18,7 +18,7 @@ import (
 	"github.com/descope/go-sdk/descope/sdk"
 	"github.com/descope/go-sdk/descope/tests/helpers"
 	"github.com/descope/go-sdk/descope/tests/mocks"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -692,7 +692,7 @@ func TestValidateSessionFailWithInvalidKey(t *testing.T) {
 
 func TestValidateSessionFailWithInvalidAlgorithm(t *testing.T) {
 	a, err := newTestAuthConf(&AuthParams{ProjectID: "a"}, nil, mocks.Do(func(_ *http.Request) (*http.Response, error) {
-		badKey := strings.ReplaceAll(publicKey, "ES384", "ES123")
+		badKey := strings.ReplaceAll(publicKey, `"alg":"ES384"`, `"alg":"ECDH-ES"`)
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"keys":[%s]}`, badKey)))}, nil
 	}))
 	require.NoError(t, err)
@@ -759,13 +759,16 @@ func TestValidateSessionNotYet(t *testing.T) {
 }
 
 func TestConvertError(t *testing.T) {
-	err := convertTokenError(jwt.ErrTokenExpired())
+	err := convertTokenError(jwt.TokenExpiredError())
 	require.ErrorIs(t, err, descope.ErrInvalidToken)
 	require.NotEmpty(t, err.(*descope.Error).Message)
-	err = convertTokenError(jwt.ErrTokenNotYetValid())
+	err = convertTokenError(jwt.TokenNotYetValidError())
 	require.ErrorIs(t, err, descope.ErrInvalidToken)
 	require.NotEmpty(t, err.(*descope.Error).Message)
-	err = convertTokenError(jwt.ErrInvalidIssuedAt())
+	futureIssuedAt := jwt.New()
+	require.NoError(t, futureIssuedAt.Set(jwt.IssuedAtKey, time.Now().Add(time.Hour)))
+	err = convertTokenError(jwt.Validate(futureIssuedAt))
+	require.ErrorIs(t, jwt.Validate(futureIssuedAt), jwt.InvalidIssuedAtError())
 	require.ErrorIs(t, err, descope.ErrInvalidToken)
 	require.Empty(t, err.(*descope.Error).Message)
 	err = convertTokenError(nil)

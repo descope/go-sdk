@@ -37,6 +37,7 @@ var (
 	Routes = endpoints{
 		version:   "/v1/",
 		versionV2: "/v2/",
+		versionV3: "/v3/",
 		auth: authEndpoints{
 			signInOTP:                    "auth/otp/signin",
 			signUpOTP:                    "auth/otp/signup",
@@ -384,6 +385,7 @@ var (
 type endpoints struct {
 	version      string
 	versionV2    string
+	versionV3    string
 	auth         authEndpoints
 	mgmt         mgmtEndpoints
 	logout       string
@@ -963,6 +965,10 @@ func (e *endpoints) History() string {
 
 func (e *endpoints) GetKeys() string {
 	return path.Join(e.versionV2, e.keys)
+}
+
+func (e *endpoints) GetKeysV3() string {
+	return path.Join(e.versionV3, e.keys)
 }
 
 func (e *endpoints) RefreshToken() string {
@@ -2134,7 +2140,8 @@ type ClientParams struct {
 	CertificateVerify    CertificateVerifyMode
 	RequestTimeout       time.Duration
 	// MinTLSVersion (optional) - minimum TLS version for connections. Defaults to TLS 1.2. Set to tls.VersionTLS13 for stricter security.
-	MinTLSVersion uint16
+	MinTLSVersion       uint16
+	OmitProtocolVersion bool
 }
 
 type IHttpClient interface {
@@ -2521,6 +2528,9 @@ func (c *Client) addDescopeHeaders(req *http.Request) {
 	req.Header.Set("x-descope-sdk-sha", c.sdkInfo.sha)
 	req.Header.Set("x-descope-sdk-uuid", instanceUUID)
 	req.Header.Set("x-descope-project-id", c.Conf.ProjectID)
+	if !c.Conf.OmitProtocolVersion {
+		req.Header.Set("x-descope-protocol-version", "2")
+	}
 	if c.rateLimitTier != "" {
 		req.Header.Set("x-descope-license", c.rateLimitTier)
 	}
