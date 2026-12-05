@@ -2141,7 +2141,7 @@ type ClientParams struct {
 	RequestTimeout       time.Duration
 	// MinTLSVersion (optional) - minimum TLS version for connections. Defaults to TLS 1.2. Set to tls.VersionTLS13 for stricter security.
 	MinTLSVersion       uint16
-	OmitProtocolVersion bool
+	SendProtocolVersion func() bool
 }
 
 type IHttpClient interface {
@@ -2528,7 +2528,7 @@ func (c *Client) addDescopeHeaders(req *http.Request) {
 	req.Header.Set("x-descope-sdk-sha", c.sdkInfo.sha)
 	req.Header.Set("x-descope-sdk-uuid", instanceUUID)
 	req.Header.Set("x-descope-project-id", c.Conf.ProjectID)
-	if !c.Conf.OmitProtocolVersion {
+	if c.Conf.SendProtocolVersion != nil && c.Conf.SendProtocolVersion() {
 		req.Header.Set("x-descope-protocol-version", "2")
 	}
 	if c.rateLimitTier != "" {

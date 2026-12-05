@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/mldsa"
 	"github.com/descope/go-sdk/descope"
 	"github.com/descope/go-sdk/descope/logger"
 	"github.com/descope/go-sdk/descope/tests/mocks"
@@ -244,16 +246,12 @@ func TestDescopeSDKMock(t *testing.T) {
 	assert.EqualValues(t, updateJWTWithCustomClaimsResponse, res)
 }
 
-type headerCapturingClient struct {
-	headers http.Header
-}
+func TestProtocolVersionHeaderFollowsCachedKeySet(t *testing.T) {
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	require.NoError(t, err)
+	akpKeySet := fmt.Sprintf(`{"keys":[{"kty":"AKP","alg":"ML-DSA-44","kid":"mldsa44","use":"sig","pub":%q}]}`, base64.RawURLEncoding.EncodeToString(mldsaKey.PublicKey().Bytes()))
+	unknownKidToken := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ML-DSA-44","kid":"unknown","typ":"JWT"}`)) + "." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"u"}`)) + "." + base64.RawURLEncoding.EncodeToString([]byte("sig"))
 
-func (h *headerCapturingClient) Do(req *http.Request) (*http.Response, error) {
-	h.headers = req.Header.Clone()
-	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
-}
-
-func TestProtocolVersionHeaderDependsOnPinnedPublicKey(t *testing.T) {
 	tests := map[string]struct {
 		publicKey string
 		expected  string
@@ -266,12 +264,31 @@ func TestProtocolVersionHeaderDependsOnPinnedPublicKey(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(descope.EnvironmentVariablePublicKey, "")
-			capture := &headerCapturingClient{}
-			a, err := NewWithConfig(&Config{ProjectID: "a", PublicKey: test.publicKey, DefaultClient: capture})
+			var lastHeader http.Header
+			httpClient := mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
+				body := `{}`
+				if strings.Contains(r.URL.Path, "/keys/") {
+					body = akpKeySet
+				} else {
+					lastHeader = r.Header.Clone()
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			a, err := NewWithConfig(&Config{ProjectID: "a", PublicKey: test.publicKey, ManagementKey: "m", DefaultClient: httpClient})
 			require.NoError(t, err)
 			_, _ = a.Auth.OTP().SignUpOrIn(context.Background(), descope.MethodEmail, "a@b.c", nil)
-			require.NotNil(t, capture.headers)
-			assert.Equal(t, test.expected, capture.headers.Get("x-descope-protocol-version"))
+			require.NotNil(t, lastHeader)
+			assert.Empty(t, lastHeader.Get("x-descope-protocol-version"))
+
+			_, _, _ = a.Auth.ValidateSessionWithToken(context.Background(), unknownKidToken)
+			lastHeader = nil
+			_, _ = a.Auth.OTP().SignUpOrIn(context.Background(), descope.MethodEmail, "a@b.c", nil)
+			require.NotNil(t, lastHeader)
+			assert.Equal(t, test.expected, lastHeader.Get("x-descope-protocol-version"))
+			lastHeader = nil
+			_, _ = a.Management.User().Load(context.Background(), "u")
+			require.NotNil(t, lastHeader)
+			assert.Equal(t, test.expected, lastHeader.Get("x-descope-protocol-version"))
 		})
 	}
 }
