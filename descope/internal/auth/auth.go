@@ -1031,18 +1031,7 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 		if addToCookie {
 			ck := auth.createCookie(tokens[i], jwtResponse)
 			if ck != nil && isSessionToken {
-				// ML-DSA session tokens are never cookies: with the refresh cookie they reach the 8 KB header limit of common proxies
-				signed := ck.Value
-				if isEncryptedToken(signed) {
-					// an encrypted token hides its signing algorithm, so check the signed JWT inside (extractTokens already decrypted it once)
-					signed, _ = auth.publicKeysProvider.decryptToken(signed)
-				}
-				if isMLDSAToken(signed) {
-					logger.LogInfo("Session token is ML-DSA signed, not setting it as a cookie")
-					ck.Value = ""
-					ck.MaxAge = -1
-					ck.Expires = time.Unix(0, 0)
-				}
+				auth.dropMLDSASessionCookie(ck)
 			}
 			if ck != nil {
 				cookies = append(cookies, ck)
@@ -1057,6 +1046,7 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 				logger.LogDebug("Validation of session token failed: %s", err.Error())
 				return nil, err
 			}
+			auth.dropMLDSASessionCookie(cookies[i])
 		} else if (refreshToken == nil || refreshToken.JWT == "") && slices.Contains(auth.conf.GetRefreshCookieNameWithFallback(), cookies[i].Name) {
 			refreshToken, err = auth.validateJWT(cookies[i].Value)
 			if err != nil {
@@ -1068,6 +1058,22 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 
 	setCookies(cookies, w)
 	return descope.NewAuthenticationInfo(jwtResponse, sessionToken, refreshToken), err
+}
+
+// dropMLDSASessionCookie expires a session cookie that holds an ML-DSA token: with the refresh cookie
+// it reaches the 8 KB header limit of common proxies. An encrypted token is checked by the signed JWT
+// inside; it was already decrypted once during validation.
+func (auth *authenticationsBase) dropMLDSASessionCookie(ck *http.Cookie) {
+	signed := ck.Value
+	if isEncryptedToken(signed) {
+		signed, _ = auth.publicKeysProvider.decryptToken(signed)
+	}
+	if isMLDSAToken(signed) {
+		logger.LogInfo("Session token is ML-DSA signed, not setting it as a cookie")
+		ck.Value = ""
+		ck.MaxAge = -1
+		ck.Expires = time.Unix(0, 0)
+	}
 }
 
 func (auth *authenticationsBase) getValidRefreshToken(r *http.Request) (string, error) {

@@ -436,3 +436,39 @@ func TestEncryptedMLDSASessionTokenNotSetAsCookie(t *testing.T) {
 	assert.NotEmpty(t, classical.Value)
 	assert.GreaterOrEqual(t, classical.MaxAge, 0)
 }
+
+func TestMLDSASessionSetCookieFromResponseNotForwarded(t *testing.T) {
+	keys := newMixedKeySet(t)
+	sessionJWT := keys.signSession(t, mldsa44.String(), testClaims("DS"))
+	refreshJWT := signRS256(t, keys.rsaKey, "RS256", "rs256", testClaims("DSR"))
+	keySetBody := fmt.Sprintf(`{"keys":[%s]}`, strings.Join(keys.jwks, ","))
+	a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true}, nil, func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "/keys/") {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
+		}
+		// cookie response mode: tokens arrive only as Set-Cookie headers
+		h := http.Header{}
+		h.Add("Set-Cookie", (&http.Cookie{Name: descope.SessionCookieName, Value: sessionJWT, Path: "/"}).String())
+		h.Add("Set-Cookie", (&http.Cookie{Name: descope.RefreshCookieName, Value: refreshJWT, Path: "/"}).String())
+		return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(`{"cookiePath":"/"}`))}, nil
+	})
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+	ok, _, err := a.RefreshSessionWithTokenAndWriter(context.Background(), refreshJWT, recorder)
+	require.NoError(t, err)
+	require.True(t, ok)
+	var session, refresh *http.Cookie
+	for _, c := range recorder.Result().Cookies() {
+		switch c.Name {
+		case descope.SessionCookieName:
+			session = c
+		case descope.RefreshCookieName:
+			refresh = c
+		}
+	}
+	require.NotNil(t, session)
+	assert.Empty(t, session.Value)
+	assert.Equal(t, -1, session.MaxAge)
+	require.NotNil(t, refresh)
+	assert.Equal(t, refreshJWT, refresh.Value)
+}
