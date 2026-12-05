@@ -418,4 +418,5 @@ func TestMLDSASessionTokenNotSetAsCookie(t *testing.T) {
 	assert.True(t, isMLDSAToken(sessionJWT))
 	assert.False(t, isMLDSAToken(keys.signSession(t, "RS256", testClaims("DS"))))
 	assert.False(t, isMLDSAToken("not-a-jwt"))
+	assert.False(t, isMLDSAToken(`{"payload":"e30","signatures":[]}`))
 }

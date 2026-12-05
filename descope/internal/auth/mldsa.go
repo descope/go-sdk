@@ -69,7 +69,7 @@ func parseMLDSAKey(unsupportedKey jwk.Key) (*mldsaKey, error) {
 
 func isMLDSAToken(token string) bool {
 	msg, err := jws.ParseString(token)
-	if err != nil {
+	if err != nil || len(msg.Signatures()) == 0 {
 		return false
 	}
 	alg, _ := msg.Signatures()[0].ProtectedHeaders().Algorithm()
