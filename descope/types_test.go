@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsStepup(t *testing.T) {
@@ -58,6 +59,12 @@ func TestNewToken(t *testing.T) {
 	assert.EqualValues(t, projectID, resToken.ProjectID)
 	assert.EqualValues(t, 0, resToken.RefreshExpiration)
 	assert.EqualValues(t, expiration.Unix(), resToken.Expiration)
+
+	nullClaimToken, err := jwt.Parse([]byte(`{"sub":"subj","nullClaim":null}`), jwt.WithVerify(false), jwt.WithValidate(false))
+	require.NoError(t, err)
+	claims := NewToken(jwtStr, nullClaimToken).Claims
+	assert.Contains(t, claims, "nullClaim")
+	assert.Nil(t, claims["nullClaim"])
 }
 
 func TestNewTokenCustomSubject(t *testing.T) {

@@ -145,7 +145,13 @@ func TestMLDSATokenRejected(t *testing.T) {
 	keys.jwks = append(keys.jwks,
 		akpJWKJSON(mldsa65Key.PublicKey().Bytes(), "mldsa65", "ML-DSA-65", ""),
 		akpJWKJSON(mldsa87Key.PublicKey().Bytes(), "mldsa87", "ML-DSA-87", ""),
+		publicJWK(t, &keys.rsaKey.PublicKey, "rsa-as-mldsa44", mldsa44),
 	)
+	noHeaderAlgInput := base64.RawURLEncoding.EncodeToString([]byte(`{"kid":"rs256","typ":"JWT"}`)) + "." + base64.RawURLEncoding.EncodeToString([]byte(testClaims("DS")))
+	noHeaderAlgDigest := sha256.Sum256([]byte(noHeaderAlgInput))
+	noHeaderAlgSignature, err := rsa.SignPKCS1v15(rand.Reader, keys.rsaKey, crypto.SHA256, noHeaderAlgDigest[:])
+	require.NoError(t, err)
+	noHeaderAlg := noHeaderAlgInput + "." + base64.RawURLEncoding.EncodeToString(noHeaderAlgSignature)
 	hmacWithAKPPub := signCompact(t, "HS256", "mldsa44", testClaims("DS"), func(signingInput []byte) ([]byte, error) {
 		mac := hmac.New(sha256.New, keys.mldsaKey.PublicKey().Bytes())
 		mac.Write(signingInput)
@@ -153,17 +159,19 @@ func TestMLDSATokenRejected(t *testing.T) {
 	})
 
 	tests := map[string]string{
-		"kid not in key set":                signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "unknown", testClaims("DS")),
-		"header alg RS384 on RS256 key":     signRS256(t, keys.rsaKey, "RS384", "rs256", testClaims("DS")),
-		"header alg RS256 on ML-DSA-44 key": signRS256(t, keys.rsaKey, "RS256", "mldsa44", testClaims("DS")),
-		"HS256 with AKP pub as HMAC secret": hmacWithAKPPub,
-		"ML-DSA-65 key and token":           signMLDSA(t, mldsa65Key, "ML-DSA-65", "mldsa65", testClaims("DS")),
-		"ML-DSA-87 key and token":           signMLDSA(t, mldsa87Key, "ML-DSA-87", "mldsa87", testClaims("DS")),
-		"ML-DSA-87 header on ML-DSA-44 key": signMLDSA(t, keys.mldsaKey, "ML-DSA-87", "mldsa44", testClaims("DS")),
-		"ML-DSA-65 header on ML-DSA-44 key": signMLDSA(t, keys.mldsaKey, "ML-DSA-65", "mldsa44", testClaims("DS")),
-		"ML-DSA-44 header on ML-DSA-65 key": signMLDSA(t, mldsa65Key, "ML-DSA-44", "mldsa65", testClaims("DS")),
-		"ML-DSA-44 header on RS256 key":     signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "rs256", testClaims("DS")),
-		"empty header alg":                  signMLDSA(t, keys.mldsaKey, "", "mldsa44", testClaims("DS")),
+		"kid not in key set":                            signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "unknown", testClaims("DS")),
+		"header alg RS384 on RS256 key":                 signRS256(t, keys.rsaKey, "RS384", "rs256", testClaims("DS")),
+		"header alg RS256 on ML-DSA-44 key":             signRS256(t, keys.rsaKey, "RS256", "mldsa44", testClaims("DS")),
+		"HS256 with AKP pub as HMAC secret":             hmacWithAKPPub,
+		"ML-DSA-65 key and token":                       signMLDSA(t, mldsa65Key, "ML-DSA-65", "mldsa65", testClaims("DS")),
+		"ML-DSA-87 key and token":                       signMLDSA(t, mldsa87Key, "ML-DSA-87", "mldsa87", testClaims("DS")),
+		"ML-DSA-87 header on ML-DSA-44 key":             signMLDSA(t, keys.mldsaKey, "ML-DSA-87", "mldsa44", testClaims("DS")),
+		"ML-DSA-65 header on ML-DSA-44 key":             signMLDSA(t, keys.mldsaKey, "ML-DSA-65", "mldsa44", testClaims("DS")),
+		"ML-DSA-44 header on ML-DSA-65 key":             signMLDSA(t, mldsa65Key, "ML-DSA-44", "mldsa65", testClaims("DS")),
+		"ML-DSA-44 header on RS256 key":                 signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "rs256", testClaims("DS")),
+		"empty header alg":                              signMLDSA(t, keys.mldsaKey, "", "mldsa44", testClaims("DS")),
+		"no header alg on RS256 key":                    noHeaderAlg,
+		"ML-DSA-44 token on RSA key with ML-DSA-44 alg": signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "rsa-as-mldsa44", testClaims("DS")),
 	}
 	for name, signed := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -176,6 +184,24 @@ func TestMLDSATokenRejected(t *testing.T) {
 	_, err = ValidateJWT(signMLDSA(t, otherMLDSAKey, "ML-DSA-44", "mldsa44", testClaims("DS")), keys.provider())
 	require.Error(t, err)
 	assert.ErrorIs(t, err, descope.ErrInvalidToken)
+}
+
+func TestMLDSA44VerifierRejectsOtherKeys(t *testing.T) {
+	mldsa65Key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	payload := []byte("payload")
+	mldsa65Signature, err := mldsa65Key.Sign(rand.Reader, payload, crypto.Hash(0))
+	require.NoError(t, err)
+	require.NoError(t, mldsa.Verify(mldsa65Key.PublicKey(), payload, mldsa65Signature, nil))
+
+	for name, key := range map[string]any{"ML-DSA-65 public key": mldsa65Key.PublicKey(), "RSA public key": &rsaKey.PublicKey} {
+		t.Run(name, func(t *testing.T) {
+			err := mldsa44Verifier{}.Verify(key, payload, mldsa65Signature)
+			assert.ErrorIs(t, err, descope.ErrPublicKey)
+		})
+	}
 }
 
 func TestMLDSAKeyShapeRejected(t *testing.T) {
@@ -267,38 +293,92 @@ func TestKeysFetchFailsWhenV3AndV2Fail(t *testing.T) {
 	assert.Equal(t, []string{"/v3/keys/a", "/v2/keys/a"}, urls)
 }
 
-func TestMLDSASessionTokenNotSetAsCookie(t *testing.T) {
-	keys := newMixedKeySet(t)
-	refreshJWT := signRS256(t, keys.rsaKey, "RS256", "rs256", testClaims("DSR"))
-	tests := map[string]struct {
-		sessionJWT          string
-		expectSessionCookie bool
+func paddedSessionClaims(padSize int) string {
+	return fmt.Sprintf(`{"sub":"someuser","iss":"https://api.descope.com/a","drn":"DS","exp":%d,"pad":%q}`, time.Now().Add(time.Hour).Unix(), strings.Repeat("a", padSize))
+}
+
+func (s *mixedKeySet) signSession(t *testing.T, alg string, claims string) string {
+	keyByAlg := map[string]struct {
+		alg jwa.SignatureAlgorithm
+		key any
+		kid string
 	}{
-		"ML-DSA-44 session token": {sessionJWT: signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "mldsa44", testClaims("DS")), expectSessionCookie: false},
-		"RS256 session token":     {sessionJWT: signRS256(t, keys.rsaKey, "RS256", "rs256", testClaims("DS")), expectSessionCookie: true},
+		"RS256": {jwa.RS256(), s.rsaKey, "rs256"},
+		"ES256": {jwa.ES256(), s.ecKey, "es256"},
+		"RS384": {jwa.RS384(), s.rsaKey, "rs384"},
 	}
-	for name, test := range tests {
-		t.Run(name, func(t *testing.T) {
-			body := fmt.Sprintf(`{"sessionJwt":%q,"refreshJwt":%q,"cookiePath":"/"}`, test.sessionJWT, refreshJWT)
-			keySetBody := fmt.Sprintf(`{"keys":[%s]}`, strings.Join(keys.jwks, ","))
-			a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true}, nil, func(r *http.Request) (*http.Response, error) {
-				if strings.Contains(r.URL.Path, "/keys/") {
-					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
+	if alg == mldsa44.String() {
+		return signMLDSA(t, s.mldsaKey, alg, "mldsa44", claims)
+	}
+	signer := keyByAlg[alg]
+	headers := jws.NewHeaders()
+	require.NoError(t, headers.Set(jws.KeyIDKey, signer.kid))
+	signed, err := jws.Sign([]byte(claims), jws.WithKey(signer.alg, signer.key, jws.WithProtectedHeaders(headers)))
+	require.NoError(t, err)
+	return string(signed)
+}
+
+func (s *mixedKeySet) refreshSessionCookies(t *testing.T, sessionJWT string) []*http.Cookie {
+	refreshJWT := signRS256(t, s.rsaKey, "RS256", "rs256", testClaims("DSR"))
+	body := fmt.Sprintf(`{"sessionJwt":%q,"refreshJwt":%q,"cookiePath":"/"}`, sessionJWT, refreshJWT)
+	keySetBody := fmt.Sprintf(`{"keys":[%s]}`, strings.Join(s.jwks, ","))
+	a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true}, nil, func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "/keys/") {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewBufferString(body))}, nil
+	})
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+	ok, token, err := a.RefreshSessionWithTokenAndWriter(context.Background(), refreshJWT, recorder)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, sessionJWT, token.JWT)
+	for _, header := range recorder.Result().Header.Values("Set-Cookie") {
+		assert.LessOrEqual(t, len(header), maxBrowserCookieSize)
+	}
+	return recorder.Result().Cookies()
+}
+
+func hasSessionCookie(cookies []*http.Cookie) bool {
+	return slices.ContainsFunc(cookies, func(c *http.Cookie) bool { return c.Name == descope.SessionCookieName })
+}
+
+var sessionCookieAlgorithms = []string{"RS256", "ES256", "RS384", "ML-DSA-44"}
+
+func TestSessionCookieSizeThresholds(t *testing.T) {
+	keys := newMixedKeySet(t)
+	for _, alg := range sessionCookieAlgorithms {
+		t.Run(alg, func(t *testing.T) {
+			largestCookiedPad, smallestSkippedPad := 0, 8192
+			require.True(t, hasSessionCookie(keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(largestCookiedPad)))))
+			require.False(t, hasSessionCookie(keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(smallestSkippedPad)))))
+			for smallestSkippedPad-largestCookiedPad > 1 {
+				pad := (largestCookiedPad + smallestSkippedPad) / 2
+				if hasSessionCookie(keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(pad)))) {
+					largestCookiedPad = pad
+				} else {
+					smallestSkippedPad = pad
 				}
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewBufferString(body))}, nil
-			})
-			require.NoError(t, err)
-			recorder := httptest.NewRecorder()
-			ok, token, err := a.RefreshSessionWithTokenAndWriter(context.Background(), refreshJWT, recorder)
-			require.NoError(t, err)
-			require.True(t, ok)
-			assert.Equal(t, test.sessionJWT, token.JWT)
-			var cookieNames []string
-			for _, cookie := range recorder.Result().Cookies() {
-				cookieNames = append(cookieNames, cookie.Name)
 			}
-			assert.Contains(t, cookieNames, descope.RefreshCookieName)
-			assert.Equal(t, test.expectSessionCookie, slices.Contains(cookieNames, descope.SessionCookieName), cookieNames)
+			t.Logf("%s: session cookie skipped from claim padding of %d bytes", alg, smallestSkippedPad)
 		})
 	}
+}
+
+func FuzzSessionCookieSize(f *testing.F) {
+	for _, seed := range []struct {
+		algIndex uint8
+		padSize  uint16
+	}{{0, 0}, {1, 1000}, {2, 2800}, {3, 0}, {3, 300}, {0, 3000}, {1, 6000}} {
+		f.Add(seed.algIndex, seed.padSize)
+	}
+	keys := &mixedKeySet{}
+	f.Fuzz(func(t *testing.T, algIndex uint8, padSize uint16) {
+		if keys.rsaKey == nil {
+			*keys = *newMixedKeySet(t)
+		}
+		alg := sessionCookieAlgorithms[int(algIndex)%len(sessionCookieAlgorithms)]
+		keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(int(padSize)%8192)))
+	})
 }

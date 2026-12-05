@@ -19,6 +19,8 @@ import (
 
 const SKEW = time.Second * 5
 
+const maxBrowserCookieSize = 4096
+
 const (
 	bearerAuthScheme = "bearer"
 	dpopAuthScheme   = "dpop"
@@ -1019,7 +1021,10 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 		ckn, _ := tokens[i].Claims[claimAttributeName].(string)
 		if slices.Contains(auth.conf.GetSessionCookieNameWithFallback(), ckn) {
 			sessionToken = tokens[i]
-			if !auth.conf.SessionJWTViaCookie || isMLDSAToken(tokens[i].JWT) {
+			if !auth.conf.SessionJWTViaCookie {
+				addToCookie = false
+			} else if size := len(auth.createCookie(tokens[i], jwtResponse).String()); size > maxBrowserCookieSize {
+				logger.LogInfo("Session token exceeds the browser cookie size limit, not setting it as a cookie (cookie size [%d])", size)
 				addToCookie = false
 			}
 		}

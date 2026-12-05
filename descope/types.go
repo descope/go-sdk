@@ -659,9 +659,8 @@ func privateClaims(token jwt.Token) map[string]any {
 			continue
 		}
 		var value any
-		if token.Get(name, &value) == nil {
-			claims[name] = value
-		}
+		_ = token.Get(name, &value)
+		claims[name] = value
 	}
 	return claims
 }

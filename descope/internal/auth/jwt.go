@@ -232,10 +232,7 @@ func (p *Provider) findKey(kid string) (jwk.Key, error) {
 
 func (p *Provider) FetchKeys(_ context.Context, sink jws.KeySink, sig *jws.Signature, _ *jws.Message) error {
 	wantedKid, _ := sig.ProtectedHeaders().KeyID()
-	tokenAlg, ok := sig.ProtectedHeaders().Algorithm()
-	if !ok {
-		return descope.ErrPublicKey.WithMessage("Token has no algorithm")
-	}
+	tokenAlg, _ := sig.ProtectedHeaders().Algorithm()
 	v, ok := p.cachedKey(wantedKid)
 	if !ok {
 		logger.LogDebug("Key was not found, looking for key id [%s]", wantedKid)

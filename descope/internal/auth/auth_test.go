@@ -692,14 +692,14 @@ func TestValidateSessionFailWithInvalidKey(t *testing.T) {
 
 func TestValidateSessionFailWithInvalidAlgorithm(t *testing.T) {
 	a, err := newTestAuthConf(&AuthParams{ProjectID: "a"}, nil, mocks.Do(func(_ *http.Request) (*http.Response, error) {
-		badKey := strings.ReplaceAll(publicKey, "ES384", "ES123")
+		badKey := strings.ReplaceAll(publicKey, `"alg":"ES384"`, `"alg":"ECDH-ES"`)
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"keys":[%s]}`, badKey)))}, nil
 	}))
 	require.NoError(t, err)
 	ok, _, err := a.validateAndRefreshSessionWithTokens(context.Background(), jwtTokenValid, jwtTokenValid, nil)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, descope.ErrPublicKey)
-	assert.Contains(t, err.Error(), "No public keys in key set response")
+	assert.Contains(t, err.Error(), "Invalid signature algorithm")
 	require.False(t, ok)
 }
 
