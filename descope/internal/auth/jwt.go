@@ -99,13 +99,15 @@ func (p *Provider) requestKeys() error {
 	projectID := p.conf.ProjectID
 	keysWrapper := map[string][]map[string]any{}
 	_, err := p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeysV3(), projectID), &api.HTTPRequest{ResBodyObj: &keysWrapper}, "")
-	if err != nil {
-		logger.LogDebug("Failed to fetch keys from v3, falling back to v2 [%s]", err)
+	if descope.IsNotFoundError(err) {
+		logger.LogDebug("Keys not found on v3, falling back to v2 [%s]", err)
 		keysWrapper = map[string][]map[string]any{}
 		_, err = p.client.DoGetRequest(context.Background(), path.Join(api.Routes.GetKeys(), projectID), &api.HTTPRequest{ResBodyObj: &keysWrapper}, "")
 		if err != nil {
 			return err
 		}
+	} else if err != nil {
+		return err
 	}
 	keys := keysWrapper["keys"]
 	tempKeySet := map[string]jwk.Key{}

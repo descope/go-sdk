@@ -261,7 +261,7 @@ func TestProtocolVersionHeaderDependsOnPinnedPublicKey(t *testing.T) {
 		"no pinned key":        {publicKey: "", expected: "2"},
 		"pinned RS256 key":     {publicKey: `{"kty":"RSA","kid":"k","alg":"RS256","n":"AQAB","e":"AQAB"}`, expected: ""},
 		"pinned unparsable":    {publicKey: "not json", expected: ""},
-		"pinned ML-DSA-44 key": {publicKey: `{"kty":"AKP","kid":"k","alg":"ML-DSA-44","pub":"AA"}`, expected: "2"},
+		"pinned ML-DSA-44 key": {publicKey: `{"kty":"AKP","kid":"k","alg":"ML-DSA-44","pub":"AA"}`, expected: ""},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

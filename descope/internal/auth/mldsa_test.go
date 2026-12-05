@@ -237,6 +237,7 @@ func TestKeysFetchedFromV3WithV2Fallback(t *testing.T) {
 	tests := map[string]struct {
 		v3Response   func() (*http.Response, error)
 		expectedURLs []string
+		expectError  bool
 	}{
 		"v3 ok": {
 			v3Response: func() (*http.Response, error) {
@@ -254,11 +255,13 @@ func TestKeysFetchedFromV3WithV2Fallback(t *testing.T) {
 			v3Response: func() (*http.Response, error) {
 				return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 			},
-			expectedURLs: []string{"/v3/keys/a", "/v2/keys/a"},
+			expectedURLs: []string{"/v3/keys/a"},
+			expectError:  true,
 		},
 		"v3 transport error": {
 			v3Response:   func() (*http.Response, error) { return nil, errors.New("connection refused") },
-			expectedURLs: []string{"/v3/keys/a", "/v2/keys/a"},
+			expectedURLs: []string{"/v3/keys/a"},
+			expectError:  true,
 		},
 	}
 	for name, test := range tests {
@@ -274,7 +277,11 @@ func TestKeysFetchedFromV3WithV2Fallback(t *testing.T) {
 			})})
 			p := NewProvider(client, &AuthParams{ProjectID: "a"})
 			_, err := ValidateJWT(signMLDSA(t, keys.mldsaKey, "ML-DSA-44", "mldsa44", testClaims("DS")), p)
-			require.NoError(t, err)
+			if test.expectError {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
 			assert.Equal(t, test.expectedURLs, urls)
 		})
 	}
@@ -284,7 +291,11 @@ func TestKeysFetchFailsWhenV3AndV2Fail(t *testing.T) {
 	var urls []string
 	client := api.NewClient(api.ClientParams{ProjectID: "a", DefaultClient: mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
 		urls = append(urls, r.URL.Path)
-		return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+		status := http.StatusInternalServerError
+		if strings.HasPrefix(r.URL.Path, "/v3/") {
+			status = http.StatusNotFound
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 	})})
 	p := NewProvider(client, &AuthParams{ProjectID: "a"})
 	_, err := p.findKey("mldsa44")
