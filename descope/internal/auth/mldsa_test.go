@@ -370,12 +370,12 @@ func TestSessionCookieSizeBoundary(t *testing.T) {
 	}
 	nameAndSeparator := len(descope.SessionCookieName) + len("=")
 
-	atLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(maxBrowserCookieSize-nameAndSeparator)))
+	atLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(3900-nameAndSeparator)))
 	require.NotNil(t, atLimit)
 	assert.NotEmpty(t, atLimit.Value)
 	assert.GreaterOrEqual(t, atLimit.MaxAge, 0)
 
-	overLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(maxBrowserCookieSize-nameAndSeparator+1)))
+	overLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(3901-nameAndSeparator)))
 	require.NotNil(t, overLimit)
 	assert.Empty(t, overLimit.Value)
 	assert.Equal(t, -1, overLimit.MaxAge)

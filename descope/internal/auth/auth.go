@@ -19,7 +19,7 @@ import (
 
 const SKEW = time.Second * 5
 
-const maxBrowserCookieSize = 4096
+const maxBrowserCookieSize = 3900
 
 const (
 	bearerAuthScheme = "bearer"
