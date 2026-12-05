@@ -1018,13 +1018,12 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 	var sessionToken *descope.Token
 	for i := range tokens {
 		addToCookie := true
+		isSessionToken := false
 		ckn, _ := tokens[i].Claims[claimAttributeName].(string)
 		if slices.Contains(auth.conf.GetSessionCookieNameWithFallback(), ckn) {
 			sessionToken = tokens[i]
+			isSessionToken = true
 			if !auth.conf.SessionJWTViaCookie {
-				addToCookie = false
-			} else if size := len(auth.createCookie(tokens[i], jwtResponse).String()); size > maxBrowserCookieSize {
-				logger.LogInfo("Session token exceeds the browser cookie size limit, not setting it as a cookie (cookie size [%d])", size)
 				addToCookie = false
 			}
 		}
@@ -1033,6 +1032,14 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 		}
 		if addToCookie {
 			ck := auth.createCookie(tokens[i], jwtResponse)
+			if ck != nil && isSessionToken {
+				if size := len(ck.Name) + len("=") + len(ck.Value); size > maxBrowserCookieSize {
+					logger.LogInfo("Session token exceeds the browser cookie size limit, not setting it as a cookie (cookie size [%d])", size)
+					ck.Value = ""
+					ck.MaxAge = -1
+					ck.Expires = time.Unix(0, 0)
+				}
+			}
 			if ck != nil {
 				cookies = append(cookies, ck)
 			}

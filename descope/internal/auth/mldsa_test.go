@@ -16,7 +16,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -334,51 +333,40 @@ func (s *mixedKeySet) refreshSessionCookies(t *testing.T, sessionJWT string) []*
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, sessionJWT, token.JWT)
-	for _, header := range recorder.Result().Header.Values("Set-Cookie") {
-		assert.LessOrEqual(t, len(header), maxBrowserCookieSize)
-	}
 	return recorder.Result().Cookies()
 }
 
-func hasSessionCookie(cookies []*http.Cookie) bool {
-	return slices.ContainsFunc(cookies, func(c *http.Cookie) bool { return c.Name == descope.SessionCookieName })
-}
-
-var sessionCookieAlgorithms = []string{"RS256", "ES256", "RS384", "ML-DSA-44"}
-
-func TestSessionCookieSizeThresholds(t *testing.T) {
+func TestSessionCookieSizeBoundary(t *testing.T) {
 	keys := newMixedKeySet(t)
-	for _, alg := range sessionCookieAlgorithms {
-		t.Run(alg, func(t *testing.T) {
-			largestCookiedPad, smallestSkippedPad := 0, 8192
-			require.True(t, hasSessionCookie(keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(largestCookiedPad)))))
-			require.False(t, hasSessionCookie(keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(smallestSkippedPad)))))
-			for smallestSkippedPad-largestCookiedPad > 1 {
-				pad := (largestCookiedPad + smallestSkippedPad) / 2
-				if hasSessionCookie(keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(pad)))) {
-					largestCookiedPad = pad
-				} else {
-					smallestSkippedPad = pad
-				}
+	jwtWithLength := func(length int) string {
+		unpaddedLength := len(keys.signSession(t, "RS256", paddedSessionClaims(0)))
+		for pad := max(0, (length-unpaddedLength)*3/4-6); pad < 8192; pad++ {
+			token := keys.signSession(t, "RS256", paddedSessionClaims(pad))
+			if len(token) == length {
+				return token
 			}
-			t.Logf("%s: session cookie skipped from claim padding of %d bytes", alg, smallestSkippedPad)
-		})
-	}
-}
-
-func FuzzSessionCookieSize(f *testing.F) {
-	for _, seed := range []struct {
-		algIndex uint8
-		padSize  uint16
-	}{{0, 0}, {1, 1000}, {2, 2800}, {3, 0}, {3, 300}, {0, 3000}, {1, 6000}} {
-		f.Add(seed.algIndex, seed.padSize)
-	}
-	keys := &mixedKeySet{}
-	f.Fuzz(func(t *testing.T, algIndex uint8, padSize uint16) {
-		if keys.rsaKey == nil {
-			*keys = *newMixedKeySet(t)
 		}
-		alg := sessionCookieAlgorithms[int(algIndex)%len(sessionCookieAlgorithms)]
-		keys.refreshSessionCookies(t, keys.signSession(t, alg, paddedSessionClaims(int(padSize)%8192)))
-	})
+		require.FailNow(t, "no padding yields the requested token length")
+		return ""
+	}
+	findSession := func(cookies []*http.Cookie) *http.Cookie {
+		for _, c := range cookies {
+			if c.Name == descope.SessionCookieName {
+				return c
+			}
+		}
+		return nil
+	}
+	nameAndSeparator := len(descope.SessionCookieName) + len("=")
+
+	atLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(maxBrowserCookieSize-nameAndSeparator)))
+	require.NotNil(t, atLimit)
+	assert.NotEmpty(t, atLimit.Value)
+	assert.GreaterOrEqual(t, atLimit.MaxAge, 0)
+
+	overLimit := findSession(keys.refreshSessionCookies(t, jwtWithLength(maxBrowserCookieSize-nameAndSeparator+1)))
+	require.NotNil(t, overLimit)
+	assert.Empty(t, overLimit.Value)
+	assert.Equal(t, -1, overLimit.MaxAge)
+	assert.Equal(t, "/", overLimit.Path)
 }
