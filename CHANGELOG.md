@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.42.0](https://github.com/descope/go-sdk/compare/v1.41.1...v1.42.0) (2026-12-05)
+
+
+### Features
+
+* **auth:** verify ML-DSA-44 session tokens and move to jwx v3 ([#957](https://github.com/descope/go-sdk/issues/957)) ([ec833e5](https://github.com/descope/go-sdk/commit/ec833e5681c997d941d64aad7d9f09a73cf7c852))
+* **mgmt:** agentic flag and createdBy owner on third party applications ([#947](https://github.com/descope/go-sdk/issues/947)) ([ac2a1ce](https://github.com/descope/go-sdk/commit/ac2a1ce895966fbce3d00331f1df3027fc21bc98))
+* **mgmt:** async snapshot import and import status polling ([#952](https://github.com/descope/go-sdk/issues/952)) ([c54b056](https://github.com/descope/go-sdk/commit/c54b056becd7cbdeb4a0d26df2c680fcb3661d7f))
+* **mgmt:** session settings on third party applications ([#951](https://github.com/descope/go-sdk/issues/951)) ([68f7187](https://github.com/descope/go-sdk/commit/68f71879feb127f6f49a5af6a3df90cd290a95b3))
+* **mgmt:** token hook settings on third party applications ([#955](https://github.com/descope/go-sdk/issues/955)) ([1f93f28](https://github.com/descope/go-sdk/commit/1f93f284628e068209ec0e7634735104874f1f3d))
+* **sso:** add accepted audiences to SAML SSO settings ([#944](https://github.com/descope/go-sdk/issues/944)) ([68013fa](https://github.com/descope/go-sdk/commit/68013fa7d8871ae6ab2e5f5c16b40c2724edb009))
+* **sso:** default FGA relations per SSO configuration ([#950](https://github.com/descope/go-sdk/issues/950)) ([b457056](https://github.com/descope/go-sdk/commit/b457056e3fd2f61fe2111e6ee5676b98de7fe033))
+* **sso:** SAML single logout for tenant SSO configurations ([#939](https://github.com/descope/go-sdk/issues/939)) ([6d64311](https://github.com/descope/go-sdk/commit/6d64311e53683cbc969d9f8a292341cc4bc2261c))
+
+
+### Bug Fixes
+
+* **auth:** accept only session tokens in ValidateSession ([#953](https://github.com/descope/go-sdk/issues/953)) ([cd125ad](https://github.com/descope/go-sdk/commit/cd125ad39d2ea4560f788f0bd552b4a3bcc7a32b))
+* **auth:** apply session cookie skip to ML-DSA tokens only ([#960](https://github.com/descope/go-sdk/issues/960)) ([d30ec47](https://github.com/descope/go-sdk/commit/d30ec474bf8a5c287c4133693456b5731fa997fd))
+* **auth:** never set an ML-DSA session token as a cookie ([#959](https://github.com/descope/go-sdk/issues/959)) ([c590647](https://github.com/descope/go-sdk/commit/c5906475447496881d5ccb1a5b4db1cec75e69f1))
+* **auth:** send protocol version only while an ML-DSA key is cached and fall back to v2 keys on a non key set response ([#961](https://github.com/descope/go-sdk/issues/961)) ([427e196](https://github.com/descope/go-sdk/commit/427e196017f35a31a8d24fec99abcdd5b115c2d1))
+* **deps:** update module github.com/descope/go-sdk to v1.41.1 ([#945](https://github.com/descope/go-sdk/issues/945)) ([948833e](https://github.com/descope/go-sdk/commit/948833ea4abc8da17a2b525cc53142a39021b9dc))
+* **sdk:** test untested paths, simplify regex, enforce tls 1.2+ ([#708](https://github.com/descope/go-sdk/issues/708)) ([220b39a](https://github.com/descope/go-sdk/commit/220b39aaed562f76b422286436fd371fa80936f9))
+
 ## [1.41.1](https://github.com/descope/go-sdk/compare/v1.41.0...v1.41.1) (2026-11-24)
 
 
