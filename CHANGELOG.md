@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.43.1](https://github.com/descope/go-sdk/compare/v1.43.0...v1.43.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.43.0 ([#967](https://github.com/descope/go-sdk/issues/967)) ([157a2be](https://github.com/descope/go-sdk/commit/157a2bec3bd36bf9ead6881b91f8397eb1476db3))
+
 ## [1.43.0](https://github.com/descope/go-sdk/compare/v1.42.0...v1.43.0) (2026-12-06)
 
 
