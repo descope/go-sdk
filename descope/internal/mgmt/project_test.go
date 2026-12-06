@@ -369,7 +369,7 @@ func TestProjectCreateAdditionalSignKeyError(t *testing.T) {
 	require.Nil(t, res)
 
 	res, err = mgmt.Project().CreateAdditionalSignKey(context.Background(), "")
-	require.Error(t, err)
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
 	require.Nil(t, res)
 }
 
@@ -388,7 +388,7 @@ func TestProjectRevokeSignKey(t *testing.T) {
 func TestProjectRevokeSignKeyError(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
 	require.Error(t, mgmt.Project().RevokeSignKey(context.Background(), "k2"))
-	require.Error(t, mgmt.Project().RevokeSignKey(context.Background(), ""))
+	require.ErrorIs(t, mgmt.Project().RevokeSignKey(context.Background(), ""), descope.ErrInvalidArguments)
 }
 
 func TestProjectListSignKeys(t *testing.T) {
