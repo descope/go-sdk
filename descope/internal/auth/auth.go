@@ -1016,11 +1016,9 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 	var sessionToken *descope.Token
 	for i := range tokens {
 		addToCookie := true
-		isSessionToken := false
 		ckn, _ := tokens[i].Claims[claimAttributeName].(string)
 		if slices.Contains(auth.conf.GetSessionCookieNameWithFallback(), ckn) {
 			sessionToken = tokens[i]
-			isSessionToken = true
 			if !auth.conf.SessionJWTViaCookie {
 				addToCookie = false
 			}
@@ -1029,29 +1027,16 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 			refreshToken = tokens[i]
 		}
 		if addToCookie {
-			ck := auth.createCookie(tokens[i], jwtResponse)
-			if ck != nil && isSessionToken {
-				// ML-DSA session tokens are never cookies: with the refresh cookie they reach the 8 KB header limit of common proxies
-				signed := ck.Value
-				if isEncryptedToken(signed) {
-					// an encrypted token hides its signing algorithm, so check the signed JWT inside (extractTokens already decrypted it once)
-					signed, _ = auth.publicKeysProvider.decryptToken(signed)
-				}
-				if isMLDSAToken(signed) {
-					logger.LogInfo("Session token is ML-DSA signed, not setting it as a cookie")
-					ck.Value = ""
-					ck.MaxAge = -1
-					ck.Expires = time.Unix(0, 0)
-				}
-			}
-			if ck != nil {
+			if ck := auth.createCookie(tokens[i], jwtResponse); ck != nil {
 				cookies = append(cookies, ck)
 			}
 		}
 	}
 
+	sessionCookieNames := auth.conf.GetSessionCookieNameWithFallback()
 	for i := range cookies {
-		if (sessionToken == nil || sessionToken.JWT == "") && slices.Contains(auth.conf.GetSessionCookieNameWithFallback(), cookies[i].Name) {
+		isSessionCookie := slices.Contains(sessionCookieNames, cookies[i].Name)
+		if isSessionCookie && (sessionToken == nil || sessionToken.JWT == "") {
 			sessionToken, err = auth.validateJWT(cookies[i].Value)
 			if err != nil {
 				logger.LogDebug("Validation of session token failed: %s", err.Error())
@@ -1064,10 +1049,30 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 				return nil, err
 			}
 		}
+		// every session cookie, also one that arrives next to a body session token or under a fallback name
+		if isSessionCookie {
+			auth.dropMLDSASessionCookie(cookies[i])
+		}
 	}
 
 	setCookies(cookies, w)
 	return descope.NewAuthenticationInfo(jwtResponse, sessionToken, refreshToken), err
+}
+
+// dropMLDSASessionCookie expires a session cookie that holds an ML-DSA token: with the refresh cookie
+// it reaches the 8 KB header limit of common proxies. An encrypted token hides its signing algorithm,
+// so it is checked by the signed JWT inside.
+func (auth *authenticationsBase) dropMLDSASessionCookie(ck *http.Cookie) {
+	signed := ck.Value
+	if isEncryptedToken(signed) {
+		signed, _ = auth.publicKeysProvider.decryptToken(signed)
+	}
+	if isMLDSAToken(signed) {
+		logger.LogInfo("Session token is ML-DSA signed, not setting it as a cookie")
+		ck.Value = ""
+		ck.MaxAge = -1
+		ck.Expires = time.Unix(0, 0)
+	}
 }
 
 func (auth *authenticationsBase) getValidRefreshToken(r *http.Request) (string, error) {

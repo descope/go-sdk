@@ -476,3 +476,94 @@ func TestEncryptedMLDSASessionTokenNotSetAsCookie(t *testing.T) {
 	assert.NotEmpty(t, classical.Value)
 	assert.GreaterOrEqual(t, classical.MaxAge, 0)
 }
+
+func TestMLDSASessionSetCookieFromResponseNotForwarded(t *testing.T) {
+	keys := newMixedKeySet(t)
+	sessionJWT := keys.signSession(t, mldsa44.String(), testClaims("DS"))
+	refreshJWT := signRS256(t, keys.rsaKey, "RS256", "rs256", testClaims("DSR"))
+	keySetBody := fmt.Sprintf(`{"keys":[%s]}`, strings.Join(keys.jwks, ","))
+	a, err := newTestAuthConf(&AuthParams{ProjectID: "a", SessionJWTViaCookie: true}, nil, func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "/keys/") {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
+		}
+		// cookie response mode: tokens arrive only as Set-Cookie headers
+		h := http.Header{}
+		h.Add("Set-Cookie", (&http.Cookie{Name: descope.SessionCookieName, Value: sessionJWT, Path: "/"}).String())
+		h.Add("Set-Cookie", (&http.Cookie{Name: descope.RefreshCookieName, Value: refreshJWT, Path: "/"}).String())
+		return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(`{"cookiePath":"/"}`))}, nil
+	})
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+	ok, _, err := a.RefreshSessionWithTokenAndWriter(context.Background(), refreshJWT, recorder)
+	require.NoError(t, err)
+	require.True(t, ok)
+	var session, refresh *http.Cookie
+	for _, c := range recorder.Result().Cookies() {
+		switch c.Name {
+		case descope.SessionCookieName:
+			session = c
+		case descope.RefreshCookieName:
+			refresh = c
+		}
+	}
+	require.NotNil(t, session)
+	assert.Empty(t, session.Value)
+	assert.Equal(t, -1, session.MaxAge)
+	require.NotNil(t, refresh)
+	assert.Equal(t, refreshJWT, refresh.Value)
+}
+
+func TestMLDSASessionSetCookieNotForwardedWhenNotFirstSessionCookie(t *testing.T) {
+	keys := newMixedKeySet(t)
+	sessionJWT := keys.signSession(t, mldsa44.String(), testClaims("DS"))
+	refreshJWT := signRS256(t, keys.rsaKey, "RS256", "rs256", testClaims("DSR"))
+	keySetBody := fmt.Sprintf(`{"keys":[%s]}`, strings.Join(keys.jwks, ","))
+	const fallbackName = "OLD_DS"
+	tests := map[string]struct {
+		body        string
+		cookieNames []string
+	}{
+		// the body session token is validated first, so the response session cookie is not
+		"body session token, not set via cookie": {
+			body:        fmt.Sprintf(`{"sessionJwt":%q,"refreshJwt":%q,"cookiePath":"/"}`, sessionJWT, refreshJWT),
+			cookieNames: []string{descope.SessionCookieName},
+		},
+		// only the first session cookie is validated
+		"second session cookie under a fallback name": {
+			body:        `{"cookiePath":"/"}`,
+			cookieNames: []string{descope.SessionCookieName, fallbackName},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			params := AuthParams{ProjectID: "a"}
+			params.SetCookieNames("", nil, "", []string{fallbackName})
+			a, err := newTestAuthConf(&params, nil, func(r *http.Request) (*http.Response, error) {
+				if strings.Contains(r.URL.Path, "/keys/") {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keySetBody))}, nil
+				}
+				h := http.Header{}
+				for _, n := range tc.cookieNames {
+					h.Add("Set-Cookie", (&http.Cookie{Name: n, Value: sessionJWT, Path: "/"}).String())
+				}
+				h.Add("Set-Cookie", (&http.Cookie{Name: descope.RefreshCookieName, Value: refreshJWT, Path: "/"}).String())
+				return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})
+			require.NoError(t, err)
+			recorder := httptest.NewRecorder()
+			ok, info, err := a.RefreshSessionWithTokenAndWriter(context.Background(), refreshJWT, recorder)
+			require.NoError(t, err)
+			require.True(t, ok)
+			require.NotNil(t, info)
+			seen := 0
+			for _, c := range recorder.Result().Cookies() {
+				if c.Name == descope.SessionCookieName || c.Name == fallbackName {
+					seen++
+					assert.Empty(t, c.Value, c.Name)
+					assert.Equal(t, -1, c.MaxAge, c.Name)
+				}
+			}
+			assert.Equal(t, len(tc.cookieNames), seen)
+		})
+	}
+}
