@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.43.0](https://github.com/descope/go-sdk/compare/v1.42.0...v1.43.0) (2026-12-06)
+
+
+### Features
+
+* signing key management: rotate, create additional, revoke, list ([#964](https://github.com/descope/go-sdk/issues/964)) ([1ef8c92](https://github.com/descope/go-sdk/commit/1ef8c929e78b11a37e4e3b5d5ce2c49da706165a))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.42.0 ([#965](https://github.com/descope/go-sdk/issues/965)) ([9789e5c](https://github.com/descope/go-sdk/commit/9789e5c56f141881c1c4808e8b2271fac2c4b089))
+
 ## [1.42.0](https://github.com/descope/go-sdk/compare/v1.41.1...v1.42.0) (2026-12-05)
 
 
