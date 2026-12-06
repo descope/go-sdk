@@ -97,7 +97,7 @@ func (p *project) ListSignKeys(ctx context.Context) ([]*descope.SignKey, error) 
 		Keys []*descope.SignKey `json:"keys"`
 	}
 	if err := utils.Unmarshal([]byte(res.BodyStr), &response); err != nil {
-		return nil, err // notest
+		return nil, err
 	}
 	return response.Keys, nil
 }
@@ -105,7 +105,7 @@ func (p *project) ListSignKeys(ctx context.Context) ([]*descope.SignKey, error) 
 func unmarshalSignKey(res *api.HTTPResponse) (*descope.SignKey, error) {
 	key := &descope.SignKey{}
 	if err := utils.Unmarshal([]byte(res.BodyStr), key); err != nil {
-		return nil, err // notest
+		return nil, err
 	}
 	return key, nil
 }

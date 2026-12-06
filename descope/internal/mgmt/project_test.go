@@ -397,13 +397,15 @@ func TestProjectListSignKeys(t *testing.T) {
 		require.Equal(t, "/v1/mgmt/project/signkey/all", r.URL.Path)
 		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
 	}, map[string]any{"keys": []any{
-		map[string]any{"keyId": "k2", "algorithm": "ES384", "createdTime": 2, "purpose": "additional", "revocable": true},
+		map[string]any{"keyId": "k3", "algorithm": "ML-DSA-44", "createdTime": 3, "pqSigning": true, "revocable": true},
+		map[string]any{"keyId": "k2", "algorithm": "PS256", "createdTime": 2, "purpose": true},
 		map[string]any{"keyId": "k1", "algorithm": "RS256", "createdTime": 1, "signing": true},
 	}}))
 	res, err := mgmt.Project().ListSignKeys(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, []*descope.SignKey{
-		{KeyID: "k2", Algorithm: "ES384", CreatedTime: 2, Purpose: "additional", Revocable: true},
+		{KeyID: "k3", Algorithm: "ML-DSA-44", CreatedTime: 3, PQSigning: true, Revocable: true},
+		{KeyID: "k2", Algorithm: "PS256", CreatedTime: 2, Purpose: true},
 		{KeyID: "k1", Algorithm: "RS256", CreatedTime: 1, Signing: true},
 	}, res)
 }
@@ -411,6 +413,20 @@ func TestProjectListSignKeys(t *testing.T) {
 func TestProjectListSignKeysError(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
 	res, err := mgmt.Project().ListSignKeys(context.Background())
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestProjectListSignKeysMalformedResponse(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not a key list"))
+	res, err := mgmt.Project().ListSignKeys(context.Background())
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestProjectRotateSignKeyMalformedResponse(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not a key"))
+	res, err := mgmt.Project().RotateSignKey(context.Background(), nil)
 	require.Error(t, err)
 	require.Nil(t, res)
 }

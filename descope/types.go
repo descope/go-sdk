@@ -1867,7 +1867,7 @@ type SignKey struct {
 	CreatedTime int32  `json:"createdTime"`
 	Signing     bool   `json:"signing,omitempty"`
 	PQSigning   bool   `json:"pqSigning,omitempty"`
-	Purpose     string `json:"purpose,omitempty"`
+	Purpose     bool   `json:"purpose,omitempty"`
 	Revocable   bool   `json:"revocable,omitempty"`
 }
 
