@@ -1937,6 +1937,25 @@ for _, p := range projects {
 }
 ```
 
+You can rotate, add, revoke and list the project's signing keys:
+
+```go
+// Rotate the signing key; a nil request defaults to RS256
+key, err := descopeClient.Management.Project().RotateSignKey(context.Background(), &descope.RotateSignKeyRequest{Algorithm: "RS384", RevokeExisting: false})
+
+// Create an additional signing key (RS384, ES384, ES256 or ML-DSA-44)
+extra, err := descopeClient.Management.Project().CreateAdditionalSignKey(context.Background(), "ES256")
+
+// List the unrevoked signing keys, newest first
+keys, err := descopeClient.Management.Project().ListSignKeys(context.Background())
+for _, k := range keys {
+	fmt.Println(k.KeyID, k.Algorithm, k.Revocable)
+}
+
+// Revoke a signing key
+err = descopeClient.Management.Project().RevokeSignKey(context.Background(), extra.KeyID)
+```
+
 You can manage your project's settings and configurations by exporting a snapshot.
 
 ```go

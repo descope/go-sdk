@@ -1094,6 +1094,18 @@ type Project interface {
 	// Delete the current project.
 	Delete(ctx context.Context) error
 
+	// Rotates the project signing key. A nil request rotates with the default RS256 algorithm.
+	RotateSignKey(ctx context.Context, req *descope.RotateSignKeyRequest) (*descope.SignKey, error)
+
+	// Creates an additional signing key with the given algorithm (RS384, ES384, ES256 or ML-DSA-44).
+	CreateAdditionalSignKey(ctx context.Context, algorithm string) (*descope.SignKey, error)
+
+	// Revokes the signing key with the given key ID.
+	RevokeSignKey(ctx context.Context, keyID string) error
+
+	// Lists the unrevoked project signing keys, newest first.
+	ListSignKeys(ctx context.Context) ([]*descope.SignKey, error)
+
 	// Exports a snapshot of all the settings and configurations for a project and returns
 	// the raw JSON files response as a map.
 	//

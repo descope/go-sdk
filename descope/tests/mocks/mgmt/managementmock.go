@@ -2023,6 +2023,21 @@ type MockProject struct {
 	ListProjectsAssert   func()
 	ListProjectsResponse []*descope.Project
 	ListProjectsError    error
+
+	RotateSignKeyAssert   func(req *descope.RotateSignKeyRequest)
+	RotateSignKeyResponse *descope.SignKey
+	RotateSignKeyError    error
+
+	CreateAdditionalSignKeyAssert   func(algorithm string)
+	CreateAdditionalSignKeyResponse *descope.SignKey
+	CreateAdditionalSignKeyError    error
+
+	RevokeSignKeyAssert func(keyID string)
+	RevokeSignKeyError  error
+
+	ListSignKeysAssert   func()
+	ListSignKeysResponse []*descope.SignKey
+	ListSignKeysError    error
 }
 
 func (m *MockProject) ExportSnapshot(_ context.Context, req *descope.ExportSnapshotRequest) (*descope.ExportSnapshotResponse, error) {
@@ -2093,6 +2108,34 @@ func (m *MockProject) ListProjects(_ context.Context) ([]*descope.Project, error
 		m.ListProjectsAssert()
 	}
 	return m.ListProjectsResponse, m.ListProjectsError
+}
+
+func (m *MockProject) RotateSignKey(_ context.Context, req *descope.RotateSignKeyRequest) (*descope.SignKey, error) {
+	if m.RotateSignKeyAssert != nil {
+		m.RotateSignKeyAssert(req)
+	}
+	return m.RotateSignKeyResponse, m.RotateSignKeyError
+}
+
+func (m *MockProject) CreateAdditionalSignKey(_ context.Context, algorithm string) (*descope.SignKey, error) {
+	if m.CreateAdditionalSignKeyAssert != nil {
+		m.CreateAdditionalSignKeyAssert(algorithm)
+	}
+	return m.CreateAdditionalSignKeyResponse, m.CreateAdditionalSignKeyError
+}
+
+func (m *MockProject) RevokeSignKey(_ context.Context, keyID string) error {
+	if m.RevokeSignKeyAssert != nil {
+		m.RevokeSignKeyAssert(keyID)
+	}
+	return m.RevokeSignKeyError
+}
+
+func (m *MockProject) ListSignKeys(_ context.Context) ([]*descope.SignKey, error) {
+	if m.ListSignKeysAssert != nil {
+		m.ListSignKeysAssert()
+	}
+	return m.ListSignKeysResponse, m.ListSignKeysError
 }
 
 // Mock Audit
