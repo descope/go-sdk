@@ -56,6 +56,60 @@ func (p *project) Delete(ctx context.Context) error {
 	return err
 }
 
+func (p *project) RotateSignKey(ctx context.Context, req *descope.RotateSignKeyRequest) (*descope.SignKey, error) {
+	if req == nil {
+		req = &descope.RotateSignKeyRequest{}
+	}
+	res, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectSignKeyRotate(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return unmarshalSignKey(res)
+}
+
+func (p *project) CreateAdditionalSignKey(ctx context.Context, algorithm string) (*descope.SignKey, error) {
+	if algorithm == "" {
+		return nil, utils.NewInvalidArgumentError("algorithm")
+	}
+	body := map[string]any{"algorithm": algorithm}
+	res, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectSignKeyCreateAdditional(), body, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return unmarshalSignKey(res)
+}
+
+func (p *project) RevokeSignKey(ctx context.Context, keyID string) error {
+	if keyID == "" {
+		return utils.NewInvalidArgumentError("keyID")
+	}
+	body := map[string]any{"keyId": keyID}
+	_, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectSignKeyRevoke(), body, nil, "")
+	return err
+}
+
+func (p *project) ListSignKeys(ctx context.Context) ([]*descope.SignKey, error) {
+	res, err := p.client.DoGetRequest(ctx, api.Routes.ManagementProjectSignKeyList(), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Keys []*descope.SignKey `json:"keys"`
+	}
+	if err := utils.Unmarshal([]byte(res.BodyStr), &response); err != nil {
+		return nil, err // notest
+	}
+	return response.Keys, nil
+}
+
+func unmarshalSignKey(res *api.HTTPResponse) (*descope.SignKey, error) {
+	key := &descope.SignKey{}
+	if err := utils.Unmarshal([]byte(res.BodyStr), key); err != nil {
+		return nil, err // notest
+	}
+	return key, nil
+}
+
 func (p *project) ListProjects(ctx context.Context) ([]*descope.Project, error) {
 	res, err := p.client.DoPostRequest(ctx, api.Routes.ManagementProjectsList(), nil, nil, "")
 	if err != nil {

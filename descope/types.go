@@ -1861,6 +1861,21 @@ type CloneProjectResponse struct {
 	Tags        []string `json:"tags"`
 }
 
+type SignKey struct {
+	KeyID       string `json:"keyId"`
+	Algorithm   string `json:"algorithm"`
+	CreatedTime int32  `json:"createdTime"`
+	Signing     bool   `json:"signing,omitempty"`
+	PQSigning   bool   `json:"pqSigning,omitempty"`
+	Purpose     string `json:"purpose,omitempty"`
+	Revocable   bool   `json:"revocable,omitempty"`
+}
+
+type RotateSignKeyRequest struct {
+	Algorithm      string `json:"algorithm,omitempty"`
+	RevokeExisting bool   `json:"revokeExisting,omitempty"`
+}
+
 type DeliveryMethod string
 
 type OAuthProvider string

@@ -315,3 +315,102 @@ func TestProjectListError(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, res)
 }
+
+func TestProjectRotateSignKey(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, http.MethodPost, r.Method)
+		require.Equal(t, "/v1/mgmt/project/signkey/rotate", r.URL.Path)
+		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, map[string]any{"algorithm": "RS384", "revokeExisting": true}, req)
+	}, map[string]any{"keyId": "k1", "algorithm": "RS384", "createdTime": 1700000000}))
+	res, err := mgmt.Project().RotateSignKey(context.Background(), &descope.RotateSignKeyRequest{Algorithm: "RS384", RevokeExisting: true})
+	require.NoError(t, err)
+	require.Equal(t, &descope.SignKey{KeyID: "k1", Algorithm: "RS384", CreatedTime: 1700000000}, res)
+}
+
+func TestProjectRotateSignKeyNilRequest(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Empty(t, req)
+	}, map[string]any{"keyId": "k1", "algorithm": "RS256", "createdTime": 1}))
+	res, err := mgmt.Project().RotateSignKey(context.Background(), nil)
+	require.NoError(t, err)
+	require.Equal(t, "RS256", res.Algorithm)
+}
+
+func TestProjectRotateSignKeyError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.Project().RotateSignKey(context.Background(), nil)
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestProjectCreateAdditionalSignKey(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, http.MethodPost, r.Method)
+		require.Equal(t, "/v1/mgmt/project/signkey/additional/create", r.URL.Path)
+		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, map[string]any{"algorithm": "ES384"}, req)
+	}, map[string]any{"keyId": "k2", "algorithm": "ES384", "createdTime": 1700000001}))
+	res, err := mgmt.Project().CreateAdditionalSignKey(context.Background(), "ES384")
+	require.NoError(t, err)
+	require.Equal(t, &descope.SignKey{KeyID: "k2", Algorithm: "ES384", CreatedTime: 1700000001}, res)
+}
+
+func TestProjectCreateAdditionalSignKeyError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.Project().CreateAdditionalSignKey(context.Background(), "ES384")
+	require.Error(t, err)
+	require.Nil(t, res)
+
+	res, err = mgmt.Project().CreateAdditionalSignKey(context.Background(), "")
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestProjectRevokeSignKey(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		require.Equal(t, http.MethodPost, r.Method)
+		require.Equal(t, "/v1/mgmt/project/signkey/revoke", r.URL.Path)
+		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, map[string]any{"keyId": "k2"}, req)
+	}))
+	require.NoError(t, mgmt.Project().RevokeSignKey(context.Background(), "k2"))
+}
+
+func TestProjectRevokeSignKeyError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	require.Error(t, mgmt.Project().RevokeSignKey(context.Background(), "k2"))
+	require.Error(t, mgmt.Project().RevokeSignKey(context.Background(), ""))
+}
+
+func TestProjectListSignKeys(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, http.MethodGet, r.Method)
+		require.Equal(t, "/v1/mgmt/project/signkey/all", r.URL.Path)
+		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+	}, map[string]any{"keys": []any{
+		map[string]any{"keyId": "k2", "algorithm": "ES384", "createdTime": 2, "purpose": "additional", "revocable": true},
+		map[string]any{"keyId": "k1", "algorithm": "RS256", "createdTime": 1, "signing": true},
+	}}))
+	res, err := mgmt.Project().ListSignKeys(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []*descope.SignKey{
+		{KeyID: "k2", Algorithm: "ES384", CreatedTime: 2, Purpose: "additional", Revocable: true},
+		{KeyID: "k1", Algorithm: "RS256", CreatedTime: 1, Signing: true},
+	}, res)
+}
+
+func TestProjectListSignKeysError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.Project().ListSignKeys(context.Background())
+	require.Error(t, err)
+	require.Nil(t, res)
+}

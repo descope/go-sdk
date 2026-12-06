@@ -250,6 +250,10 @@ var (
 			projectImportSnapshot:                      "mgmt/project/snapshot/import",
 			projectImportAsync:                         "mgmt/project/snapshot/import/async",
 			projectValidateSnapshot:                    "mgmt/project/snapshot/validate",
+			projectSignKeyRotate:                      "mgmt/project/signkey/rotate",
+			projectSignKeyAdd:                         "mgmt/project/signkey/additional/create",
+			projectSignKeyRevoke:                      "mgmt/project/signkey/revoke",
+			projectSignKeyList:                        "mgmt/project/signkey/all",
 			auditSearch:                                "mgmt/audit/search",
 			auditCreate:                                "mgmt/audit/event",
 			analyticsSearch:                            "mgmt/analytics/search",
@@ -623,6 +627,10 @@ type mgmtEndpoints struct {
 	projectImportSnapshot   string
 	projectImportAsync      string
 	projectValidateSnapshot string
+	projectSignKeyRotate    string
+	projectSignKeyAdd       string
+	projectSignKeyRevoke    string
+	projectSignKeyList      string
 
 	auditSearch        string
 	auditCreate        string
@@ -1630,6 +1638,22 @@ func (e *endpoints) ManagementProjectImportSnapshotAsync() string {
 
 func (e *endpoints) ManagementProjectValidateSnapshot() string {
 	return path.Join(e.version, e.mgmt.projectValidateSnapshot)
+}
+
+func (e *endpoints) ManagementProjectSignKeyRotate() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyRotate)
+}
+
+func (e *endpoints) ManagementProjectSignKeyCreateAdditional() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyAdd)
+}
+
+func (e *endpoints) ManagementProjectSignKeyRevoke() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyRevoke)
+}
+
+func (e *endpoints) ManagementProjectSignKeyList() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyList)
 }
 
 func (e *endpoints) ManagementAuditSearch() string {
