@@ -2,5 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>descope/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "The go-sdk self-bump in submodules must not cut a release (avoids a release loop)",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/descope/go-sdk"],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "deps"
+    }
   ]
 }
