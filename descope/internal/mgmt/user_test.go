@@ -426,8 +426,8 @@ func TestUserPatchSuccess(t *testing.T) {
 		require.False(t, ok)
 		_, ok = req["email"]
 		require.False(t, ok)
-		_, ok = req["userTenants"]
-		require.False(t, ok)
+		require.NotContains(t, req, "userTenants")
+		require.NotContains(t, req, "userTenantsList")
 		_, ok = req["customAttributes"]
 		require.False(t, ok)
 		_, ok = req["verifiedEmail"]
@@ -491,7 +491,8 @@ func TestUserPatchSuccess2(t *testing.T) {
 		}, req["customAttributes"])
 		ssoAppIDs := req["ssoAppIds"].([]any)
 		require.EqualValues(t, []any{"app1", "app2"}, ssoAppIDs)
-		userTenants := req["userTenants"].([]any)
+		require.NotContains(t, req, "userTenants")
+		userTenants := req["userTenantsList"].(map[string]any)["items"].([]any)
 		require.Len(t, userTenants, 2)
 		for i := range userTenants {
 			tenant := userTenants[i].(map[string]any)
@@ -827,7 +828,8 @@ func TestUserPatchBatchWithComplexData(t *testing.T) {
 		require.Equal(t, "Engineering", customAttrs["department"])
 		require.Equal(t, "senior", customAttrs["level"])
 
-		tenants := user["userTenants"].([]any)
+		require.NotContains(t, user, "userTenants")
+		tenants := user["userTenantsList"].(map[string]any)["items"].([]any)
 		require.Len(t, tenants, 2)
 	}, response))
 
@@ -3218,16 +3220,16 @@ func TestUserPatchWithFamilyAssociationsSuccess(t *testing.T) {
 		require.Equal(t, "/v1/mgmt/user/patch", r.URL.Path)
 		req := map[string]any{}
 		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.NotContains(t, req, "familyAssociations")
 		switch call {
 		case 0:
-			assert.EqualValues(t, []any{map[string]any{"familyId": "fam1", "familyScopedAttributes": map[string]any{"nickname": "Mom"}}}, req["familyAssociations"])
+			assert.EqualValues(t, map[string]any{"items": []any{map[string]any{"familyId": "fam1", "familyScopedAttributes": map[string]any{"nickname": "Mom"}}}}, req["familyAssociationsList"])
 		case 1:
 			// an empty (non-nil) list is sent as-is, replacing the full membership
-			assert.Contains(t, req, "familyAssociations")
-			assert.EqualValues(t, []any{}, req["familyAssociations"])
+			assert.EqualValues(t, map[string]any{"items": []any{}}, req["familyAssociationsList"])
 		default:
 			// nil leaves the families unchanged
-			assert.NotContains(t, req, "familyAssociations")
+			assert.NotContains(t, req, "familyAssociationsList")
 		}
 		call++
 	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
@@ -3248,7 +3250,8 @@ func TestUserPatchBatchWithFamilyAssociationsSuccess(t *testing.T) {
 		require.NoError(t, helpers.ReadBody(r, &req))
 		users := req["users"].([]any)
 		require.Len(t, users, 1)
-		assert.EqualValues(t, []any{map[string]any{"familyId": "fam1"}}, users[0].(map[string]any)["familyAssociations"])
+		assert.NotContains(t, users[0], "familyAssociations")
+		assert.EqualValues(t, map[string]any{"items": []any{map[string]any{"familyId": "fam1"}}}, users[0].(map[string]any)["familyAssociationsList"])
 	}, map[string]any{"patchedUsers": []map[string]any{{"userId": "U1"}}}))
 	res, err := mgmt.User().PatchBatch(context.Background(), []*descope.PatchUserBatchRequest{
 		{LoginID: "guardian@example.com", PatchUserRequest: &descope.PatchUserRequest{FamilyAssociations: &families}},
@@ -3452,4 +3455,31 @@ func TestUserStrictIsSentOnlyWhenSet(t *testing.T) {
 			return err
 		},
 	})
+}
+
+func TestUserPatchWithTenantsSuccess(t *testing.T) {
+	tenants := []*descope.AssociatedTenant{{TenantID: "t1", Roles: []string{"r1"}}}
+	empty := []*descope.AssociatedTenant{}
+	call := 0
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.NotContains(t, req, "userTenants")
+		switch call {
+		case 0:
+			assert.EqualValues(t, map[string]any{"items": []any{map[string]any{"tenantId": "t1", "roleNames": []any{"r1"}}}}, req["userTenantsList"])
+		case 1:
+			assert.EqualValues(t, map[string]any{"items": []any{}}, req["userTenantsList"])
+		default:
+			assert.NotContains(t, req, "userTenantsList")
+		}
+		call++
+	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
+	_, err := mgmt.User().Patch(context.Background(), "u1", &descope.PatchUserRequest{Tenants: &tenants})
+	require.NoError(t, err)
+	_, err = mgmt.User().Patch(context.Background(), "u1", &descope.PatchUserRequest{Tenants: &empty})
+	require.NoError(t, err)
+	_, err = mgmt.User().Patch(context.Background(), "u1", &descope.PatchUserRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, 3, call)
 }

@@ -137,9 +137,8 @@ func TestAccessKeyUpdateSuccess(t *testing.T) {
 		require.Equal(t, "abc", req["name"])
 		require.Equal(t, desc, req["description"])
 		require.EqualValues(t, []any{"role"}, req["roleNames"])
-		require.Len(t, req["keyTenants"].([]any), 1)
-		require.EqualValues(t, "t1", req["keyTenants"].([]any)[0].(map[string]any)["tenantId"])
-		require.EqualValues(t, []any{"role"}, req["keyTenants"].([]any)[0].(map[string]any)["roleNames"])
+		require.NotContains(t, req, "keyTenants")
+		require.EqualValues(t, map[string]any{"items": []any{map[string]any{"tenantId": "t1", "roleNames": []any{"role"}}}}, req["keyTenantsList"])
 		require.EqualValues(t, map[string]any{"k1": "v1"}, req["customClaims"])
 		require.EqualValues(t, []any{"1.2.3.4"}, req["permittedIps"])
 		require.EqualValues(t, map[string]any{"attr1": "value1"}, req["customAttributes"])
@@ -177,6 +176,8 @@ func TestAccessKeyUpdateWontChangeSuccess(t *testing.T) {
 		// We make sure description is not present in the request
 		_, ok := req["description"]
 		require.False(t, ok)
+		require.NotContains(t, req, "keyTenants")
+		require.NotContains(t, req, "keyTenantsList")
 	}, response))
 	res, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
@@ -186,6 +187,17 @@ func TestAccessKeyUpdateWontChangeSuccess(t *testing.T) {
 	require.Len(t, res.KeyTenants, 1)
 	require.Equal(t, "t1", res.KeyTenants[0].TenantID)
 	require.Equal(t, "role", res.KeyTenants[0].Roles[0])
+}
+
+func TestAccessKeyUpdateEmptyTenants(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.NotContains(t, req, "keyTenants")
+		require.EqualValues(t, map[string]any{"items": []any{}}, req["keyTenantsList"])
+	}, map[string]any{"key": map[string]any{"id": "ak1"}}))
+	_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, []*descope.AssociatedTenant{}, nil, nil, nil)
+	require.NoError(t, err)
 }
 
 func TestAccessKeyUpdateError(t *testing.T) {
