@@ -1294,7 +1294,7 @@ res, err := descopeClient.Management.AccessKey().Update(context.Background(), "a
 // Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions
 // are only those granted by the selected scopes (capped by the user's permissions when userID is set).
 // A key bound to a resource has no roles, and its resource cannot be changed after it is created.
-res, err := descopeClient.Management.AccessKey().Create(context.Background(), "access-key-2", "", 0, nil, nil, "", nil, nil, nil,
+cleartext, res, err := descopeClient.Management.AccessKey().Create(context.Background(), "access-key-2", "", 0, nil, nil, "", nil, nil, nil,
 	&descope.AccessKeyResource{ID: "resource-id", Scopes: []string{"read", "write"}})
 
 // Update the selected scopes of a key bound to a resource. A nil resource keeps the current scopes.
