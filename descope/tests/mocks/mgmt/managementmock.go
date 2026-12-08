@@ -1221,6 +1221,14 @@ type MockAccessKey struct {
 	UpdateResponse *descope.AccessKeyResponse
 	UpdateError    error
 
+	CreateWithResourceAssert     func(name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource)
+	CreateWithResourceResponseFn func() (string, *descope.AccessKeyResponse)
+	CreateWithResourceError      error
+
+	UpdateWithResourceAssert   func(id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource)
+	UpdateWithResourceResponse *descope.AccessKeyResponse
+	UpdateWithResourceError    error
+
 	DeactivateAssert func(id string)
 	DeactivateError  error
 
@@ -1275,6 +1283,25 @@ func (m *MockAccessKey) Update(_ context.Context, id, name string, description *
 		m.UpdateAssert(id, name, description, roles, tenants, customClaims, permittedIPs, customAttributes)
 	}
 	return m.UpdateResponse, m.UpdateError
+}
+
+func (m *MockAccessKey) CreateWithResource(_ context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error) {
+	if m.CreateWithResourceAssert != nil {
+		m.CreateWithResourceAssert(name, description, expireTime, roles, tenants, userID, customClaims, permittedIPs, customAttributes, resource)
+	}
+	var cleartext string
+	var key *descope.AccessKeyResponse
+	if m.CreateWithResourceResponseFn != nil {
+		cleartext, key = m.CreateWithResourceResponseFn()
+	}
+	return cleartext, key, m.CreateWithResourceError
+}
+
+func (m *MockAccessKey) UpdateWithResource(_ context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error) {
+	if m.UpdateWithResourceAssert != nil {
+		m.UpdateWithResourceAssert(id, name, description, roles, tenants, customClaims, permittedIPs, customAttributes, resource)
+	}
+	return m.UpdateWithResourceResponse, m.UpdateWithResourceError
 }
 
 func (m *MockAccessKey) Deactivate(_ context.Context, id string) error {

@@ -546,6 +546,9 @@ func (lo *LoginOptions) IsJWTRequired() bool {
 type AccessKeyLoginOptions struct {
 	CustomClaims   map[string]any `json:"customClaims,omitempty"`
 	SelectedTenant string         `json:"selectedTenant,omitempty"`
+	// Resource is optional, and only applies to an access key bound to a resource. When set, it must exactly
+	// match one of the resource's URIs. The token audience is the resource's URIs either way.
+	Resource string `json:"resource,omitempty"`
 }
 
 type SignUpOptions struct {
@@ -932,6 +935,18 @@ type AccessKeyResponse struct {
 	Description      string              `json:"description,omitempty"`
 	PermittedIPs     []string            `json:"permittedIps,omitempty"`
 	CustomAttributes map[string]any      `json:"customAttributes,omitempty"`
+	// Resource is set when the access key is bound to a resource
+	Resource *AccessKeyResource `json:"resource,omitempty"`
+}
+
+// AccessKeyResource binds an access key to one resource and a selection of the resource's permission scopes.
+// Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions are only
+// those granted by the selected scopes (capped by the bound user's current permissions for a key with a user).
+type AccessKeyResource struct {
+	// ID of the resource. Cannot be changed after the key is created.
+	ID string `json:"id,omitempty"`
+	// Names of the resource's permission scopes the key may use.
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 // Represents a tenant association for a User or an Access Key. The tenant ID is required

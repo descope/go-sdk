@@ -16,10 +16,17 @@ type accessKey struct {
 var _ sdk.AccessKey = &accessKey{}
 
 func (a *accessKey) Create(ctx context.Context, name string, description string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (string, *descope.AccessKeyResponse, error) {
+	return a.CreateWithResource(ctx, name, description, expireTime, roleNames, tenants, userID, customClaims, permittedIPs, customAttributes, nil)
+}
+
+func (a *accessKey) CreateWithResource(ctx context.Context, name string, description string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error) {
 	if name == "" {
 		return "", nil, utils.NewInvalidArgumentError("name")
 	}
-	body := makeCreateAccessKeyBody(name, expireTime, roleNames, tenants, userID, customClaims, description, permittedIPs, customAttributes)
+	if resource != nil && resource.ID == "" {
+		return "", nil, utils.NewInvalidArgumentError("resource.ID")
+	}
+	body := makeCreateAccessKeyBody(name, expireTime, roleNames, tenants, userID, customClaims, description, permittedIPs, customAttributes, resource)
 	res, err := a.client.DoPostRequest(ctx, api.Routes.ManagementAccessKeyCreate(), body, nil, "")
 	if err != nil {
 		return "", nil, err
@@ -50,6 +57,10 @@ func (a *accessKey) SearchAll(ctx context.Context, request *descope.AccessKeysSe
 }
 
 func (a *accessKey) Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (*descope.AccessKeyResponse, error) {
+	return a.UpdateWithResource(ctx, id, name, description, roles, tenants, customClaims, permittedIPs, customAttributes, nil)
+}
+
+func (a *accessKey) UpdateWithResource(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error) {
 	if id == "" {
 		return nil, utils.NewInvalidArgumentError("id")
 	}
@@ -74,6 +85,9 @@ func (a *accessKey) Update(ctx context.Context, id, name string, description *st
 	}
 	if len(customAttributes) > 0 {
 		body["customAttributes"] = customAttributes
+	}
+	if resource != nil {
+		body["resource"] = makeAccessKeyResourceBody(resource)
 	}
 	res, err := a.client.DoPostRequest(ctx, api.Routes.ManagementAccessKeyUpdate(), body, nil, "")
 	if err != nil {
@@ -148,8 +162,8 @@ func (a *accessKey) Rotate(ctx context.Context, id string) (string, *descope.Acc
 	return unmarshalCreatedAccessKeyResponse(res)
 }
 
-func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, description string, permittedIPs []string, customAttributes map[string]any) map[string]any {
-	return map[string]any{
+func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, description string, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) map[string]any {
+	body := map[string]any{
 		"name":             name,
 		"expireTime":       expireTime,
 		"roleNames":        roleNames,
@@ -160,6 +174,18 @@ func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, 
 		"permittedIps":     permittedIPs,
 		"customAttributes": customAttributes,
 	}
+	if resource != nil {
+		body["resource"] = makeAccessKeyResourceBody(resource)
+	}
+	return body
+}
+
+func makeAccessKeyResourceBody(resource *descope.AccessKeyResource) map[string]any {
+	body := map[string]any{"scopes": resource.Scopes}
+	if resource.ID != "" {
+		body["id"] = resource.ID
+	}
+	return body
 }
 
 func unmarshalCreatedAccessKeyResponse(res *api.HTTPResponse) (string, *descope.AccessKeyResponse, error) {

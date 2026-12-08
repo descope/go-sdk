@@ -1304,6 +1304,24 @@ func TestExchangeAccessKeyWithLoginOptions(t *testing.T) {
 	require.NotNil(t, token)
 }
 
+func TestExchangeAccessKeyWithResource(t *testing.T) {
+	response := map[string]any{}
+	err := utils.Unmarshal([]byte(mockAuthSessionBody), &response)
+	require.NoError(t, err)
+	a, err := newTestAuth(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		rlo, found := req["loginOptions"]
+		require.True(t, found)
+		require.EqualValues(t, map[string]any{"resource": "https://api.example.com"}, rlo)
+	}, response))
+	require.NoError(t, err)
+	ok, token, err := a.ExchangeAccessKey(context.Background(), "foo", &descope.AccessKeyLoginOptions{Resource: "https://api.example.com"})
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, token)
+}
+
 func TestExchangeAccessKeyBadRequest(t *testing.T) {
 	a, err := newTestAuth(nil, DoBadRequest(nil))
 	require.NoError(t, err)
