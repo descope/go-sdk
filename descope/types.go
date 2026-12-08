@@ -947,6 +947,9 @@ type AccessKeyResource struct {
 	ID string `json:"id,omitempty"`
 	// Names of the resource's permission scopes the key may use.
 	Scopes []string `json:"scopes,omitempty"`
+	// Remove is only used on update: when true, the key's resource is removed, turning it back into a regular
+	// key that can have roles. It cannot be combined with ID or Scopes, and is never sent or returned as JSON.
+	Remove bool `json:"-"`
 }
 
 // Represents a tenant association for a User or an Access Key. The tenant ID is required

@@ -1305,9 +1305,9 @@ res, err := descopeClient.Management.AccessKey().Update(context.Background(), "a
 res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
 	&descope.AccessKeyResource{ID: "other-resource-id", Scopes: []string{"read"}})
 
-// Remove the resource with an empty resource, turning the key back into a regular key that can have roles.
+// Remove the resource explicitly with Remove, turning the key back into a regular key that can have roles.
 res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
-	&descope.AccessKeyResource{})
+	&descope.AccessKeyResource{Remove: true})
 
 // Access keys can be deactivated to prevent usage. This can be undone using "activate".
 err := descopeClient.Management.AccessKey().Deactivate(context.Background(), "access-key-id")

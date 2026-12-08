@@ -19,6 +19,9 @@ func (a *accessKey) Create(ctx context.Context, name string, description string,
 	if name == "" {
 		return "", nil, utils.NewInvalidArgumentError("name")
 	}
+	if resource != nil && resource.Remove {
+		return "", nil, utils.NewInvalidArgumentError("resource.Remove")
+	}
 	if resource != nil && resource.ID == "" {
 		return "", nil, utils.NewInvalidArgumentError("resource.ID")
 	}
@@ -59,6 +62,9 @@ func (a *accessKey) Update(ctx context.Context, id, name string, description *st
 	if name == "" {
 		return nil, utils.NewInvalidArgumentError("name")
 	}
+	if resource != nil && resource.Remove && (resource.ID != "" || resource.Scopes != nil) {
+		return nil, utils.NewInvalidArgumentError("resource.Remove")
+	}
 	body := map[string]any{"id": id, "name": name}
 	if description != nil {
 		body["description"] = *description
@@ -79,7 +85,11 @@ func (a *accessKey) Update(ctx context.Context, id, name string, description *st
 		body["customAttributes"] = customAttributes
 	}
 	if resource != nil {
-		body["resource"] = makeAccessKeyResourceBody(resource)
+		if resource.Remove {
+			body["removeResource"] = true
+		} else {
+			body["resource"] = makeAccessKeyResourceBody(resource)
+		}
 	}
 	res, err := a.client.DoPostRequest(ctx, api.Routes.ManagementAccessKeyUpdate(), body, nil, "")
 	if err != nil {
@@ -172,14 +182,14 @@ func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, 
 	return body
 }
 
-// makeAccessKeyResourceBody omits empty fields, so an empty resource is sent as {}, which removes the
-// resource from a key on update
+// makeAccessKeyResourceBody sends scopes whenever they are non-nil, so an explicitly empty slice reaches the
+// server as [] (and is rejected there for a key bound to a resource) instead of being dropped
 func makeAccessKeyResourceBody(resource *descope.AccessKeyResource) map[string]any {
 	body := map[string]any{}
 	if resource.ID != "" {
 		body["id"] = resource.ID
 	}
-	if len(resource.Scopes) > 0 {
+	if resource.Scopes != nil {
 		body["scopes"] = resource.Scopes
 	}
 	return body

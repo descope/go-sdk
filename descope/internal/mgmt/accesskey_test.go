@@ -102,6 +102,9 @@ func TestAccessKeyCreateWithResourceError(t *testing.T) {
 	require.ErrorIs(t, err, descope.ErrInvalidArguments)
 	_, _, err = mgmt.AccessKey().Create(context.Background(), "", "", 0, nil, nil, "", nil, nil, nil, &descope.AccessKeyResource{ID: "r1", Scopes: []string{"read"}})
 	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	// Remove only applies to update
+	_, _, err = mgmt.AccessKey().Create(context.Background(), "abc", "", 0, nil, nil, "", nil, nil, nil, &descope.AccessKeyResource{ID: "r1", Remove: true})
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
 }
 
 func TestAccessKeyLoadSuccess(t *testing.T) {
@@ -269,6 +272,8 @@ func TestAccessKeyUpdateWithoutResourceKeepsResource(t *testing.T) {
 		require.NoError(t, helpers.ReadBody(r, &req))
 		_, ok := req["resource"]
 		require.False(t, ok)
+		_, ok = req["removeResource"]
+		require.False(t, ok)
 	}, response))
 	_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
@@ -287,19 +292,42 @@ func TestAccessKeyUpdateChangeResource(t *testing.T) {
 	require.Equal(t, "r2", res.Resource.ID)
 }
 
+func TestAccessKeyUpdateWithEmptyScopesSendsEmptyScopes(t *testing.T) {
+	response := map[string]any{"key": map[string]any{"id": "ak1", "name": "abc"}}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		// An explicitly empty scopes slice must reach the server as [], never as an empty resource
+		require.EqualValues(t, map[string]any{"scopes": []any{}}, req["resource"])
+		_, ok := req["removeResource"]
+		require.False(t, ok)
+	}, response))
+	_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{Scopes: []string{}})
+	require.NoError(t, err)
+}
+
 func TestAccessKeyUpdateRemoveResource(t *testing.T) {
 	response := map[string]any{"key": map[string]any{"id": "ak1", "name": "abc"}}
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		req := map[string]any{}
 		require.NoError(t, helpers.ReadBody(r, &req))
-		// An empty resource must be sent as an empty object, not dropped
-		resource, ok := req["resource"]
-		require.True(t, ok)
-		require.EqualValues(t, map[string]any{}, resource)
+		require.Equal(t, true, req["removeResource"])
+		_, ok := req["resource"]
+		require.False(t, ok)
 	}, response))
-	res, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{})
+	res, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{Remove: true})
 	require.NoError(t, err)
 	require.Nil(t, res.Resource)
+}
+
+func TestAccessKeyUpdateRemoveResourceWithFieldsError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(_ *http.Request) {
+		require.Fail(t, "no request should be sent")
+	}))
+	_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{Remove: true, ID: "r1"})
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	_, err = mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{Remove: true, Scopes: []string{}})
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
 }
 
 func TestAccessKeyUpdateWithResourceError(t *testing.T) {
