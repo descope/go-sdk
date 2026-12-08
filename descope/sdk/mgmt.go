@@ -633,20 +633,15 @@ type AccessKey interface {
 	// The description parameter is an optional text providing a brief summary about the access key.
 	// The permittedIPs parameter is an optional list of IP addresses or CIDR ranges that are allowed to use this access key.
 	// If not provided, all IPs are allowed.
-	Create(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (string, *descope.AccessKeyResponse, error)
-
-	// CreateWithResource creates a new access key bound to a resource.
-	//
-	// The parameters follow the same convention as those for the Create function, with the
-	// addition of the resource parameter, which binds the key to one resource and a selection
-	// of the resource's permission scopes. A nil resource creates a regular access key, same as Create.
+	// The resource parameter is optional, and binds the key to one resource and a selection
+	// of the resource's permission scopes. A nil resource creates a regular access key.
 	//
 	// Exchanging a key bound to a resource returns a token whose audience is the resource's URIs,
 	// and whose permissions are only those granted by the selected scopes. For a key with a userID,
 	// the permissions are also capped by the user's current permissions. A key bound to a resource
 	// cannot have roles, so roles must be empty and tenants must not specify roles. The resource
 	// cannot be changed after the key is created.
-	CreateWithResource(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error)
+	Create(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error)
 
 	// Load an existing access key.
 	//
@@ -663,15 +658,12 @@ type AccessKey interface {
 	// The parameters follow the same convention as those for the Create function.
 	// If description, roles, tenants, customClaims, or permittedIPs are nil, their existing values will be preserved.
 	//
-	// IMPORTANT: id and name are mandatory parameters.
-	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (*descope.AccessKeyResponse, error)
-
-	// UpdateWithResource updates an existing access key, and the permission scopes of a key bound to a resource.
+	// When resource is not nil, its Scopes replace the selected scopes of a key bound to a resource. The resource
+	// ID cannot be changed: leave it empty or set it to the key's current resource ID. A nil resource keeps the
+	// key's scopes.
 	//
-	// The parameters follow the same convention as those for the Update function. When resource is not nil,
-	// its Scopes replace the key's selected scopes. The resource ID cannot be changed: leave it empty or set it
-	// to the key's current resource ID. A nil resource keeps the key's scopes, same as Update.
-	UpdateWithResource(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error)
+	// IMPORTANT: id and name are mandatory parameters.
+	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error)
 
 	// Deactivate an existing access key.
 	//

@@ -1272,7 +1272,7 @@ res, err := descopeClient.Management.AccessKey().Create(context.Background(), "a
     },
 	"",
     map[string]any{"k1": "v1"},
-	nil, map[string]any{"attributeName": "attributeValue"})
+	nil, map[string]any{"attributeName": "attributeValue"}, nil)
 
 // Load specific access key
 res, err := descopeClient.Management.AccessKey().Load(context.Background(), "access-key-id")
@@ -1288,17 +1288,17 @@ if err == nil {
 // Update access key
 // If description, roles, tenants, customClaims, permittedIPs, or customAttributes are nil, their existing values will be preserved. If you want to remove them, pass an empty slice or map.
 updatedDescription := "Updated description"
-res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "updated-name", &updatedDescription, []string{"role"}, nil, map[string]any{"k1": "v1"}, []string{"1.2.3.4"}, map[string]any{"attributeName": "attributeValue"})
+res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "updated-name", &updatedDescription, []string{"role"}, nil, map[string]any{"k1": "v1"}, []string{"1.2.3.4"}, map[string]any{"attributeName": "attributeValue"}, nil)
 
 // An access key can be bound to a resource and a selection of the resource's permission scopes.
 // Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions
 // are only those granted by the selected scopes (capped by the user's permissions when userID is set).
 // A key bound to a resource has no roles, and its resource cannot be changed after it is created.
-res, err := descopeClient.Management.AccessKey().CreateWithResource(context.Background(), "access-key-2", "", 0, nil, nil, "", nil, nil, nil,
+res, err := descopeClient.Management.AccessKey().Create(context.Background(), "access-key-2", "", 0, nil, nil, "", nil, nil, nil,
 	&descope.AccessKeyResource{ID: "resource-id", Scopes: []string{"read", "write"}})
 
 // Update the selected scopes of a key bound to a resource. A nil resource keeps the current scopes.
-res, err := descopeClient.Management.AccessKey().UpdateWithResource(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
 	&descope.AccessKeyResource{Scopes: []string{"read"}})
 
 // Access keys can be deactivated to prevent usage. This can be undone using "activate".
