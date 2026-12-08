@@ -943,7 +943,7 @@ type AccessKeyResponse struct {
 // Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions are only
 // those granted by the selected scopes (capped by the bound user's current permissions for a key with a user).
 type AccessKeyResource struct {
-	// ID of the resource. Cannot be changed after the key is created.
+	// ID of the resource. On update, a new ID moves the key to that resource, and an empty ID keeps the current one.
 	ID string `json:"id,omitempty"`
 	// Names of the resource's permission scopes the key may use.
 	Scopes []string `json:"scopes,omitempty"`

@@ -640,7 +640,7 @@ type AccessKey interface {
 	// and whose permissions are only those granted by the selected scopes. For a key with a userID,
 	// the permissions are also capped by the user's current permissions. A key bound to a resource
 	// cannot have roles, so roles must be empty and tenants must not specify roles. The resource
-	// cannot be changed after the key is created.
+	// can be changed or removed later with Update.
 	Create(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error)
 
 	// Load an existing access key.
@@ -658,9 +658,13 @@ type AccessKey interface {
 	// The parameters follow the same convention as those for the Create function.
 	// If description, roles, tenants, customClaims, or permittedIPs are nil, their existing values will be preserved.
 	//
-	// When resource is not nil, its Scopes replace the selected scopes of a key bound to a resource. The resource
-	// ID cannot be changed: leave it empty or set it to the key's current resource ID. A nil resource keeps the
-	// key's scopes.
+	// The resource parameter changes the resource the key is bound to:
+	//   - nil keeps the key's resource and scopes as they are.
+	//   - &descope.AccessKeyResource{ID: "resource-id", Scopes: []string{...}} binds the key to that resource with
+	//     those scopes. This also works on a key that is not bound to a resource yet, which must then have no roles.
+	//   - &descope.AccessKeyResource{Scopes: []string{...}} keeps the key's current resource and replaces its
+	//     scopes. This fails for a key that is not bound to a resource.
+	//   - &descope.AccessKeyResource{} removes the resource, turning the key back into a regular key that can have roles.
 	//
 	// IMPORTANT: id and name are mandatory parameters.
 	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error)

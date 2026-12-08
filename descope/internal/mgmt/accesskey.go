@@ -172,10 +172,15 @@ func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, 
 	return body
 }
 
+// makeAccessKeyResourceBody omits empty fields, so an empty resource is sent as {}, which removes the
+// resource from a key on update
 func makeAccessKeyResourceBody(resource *descope.AccessKeyResource) map[string]any {
-	body := map[string]any{"scopes": resource.Scopes}
+	body := map[string]any{}
 	if resource.ID != "" {
 		body["id"] = resource.ID
+	}
+	if len(resource.Scopes) > 0 {
+		body["scopes"] = resource.Scopes
 	}
 	return body
 }

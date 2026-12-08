@@ -262,7 +262,7 @@ func TestAccessKeyUpdateWithResourceSuccess(t *testing.T) {
 	require.Equal(t, []string{"read"}, res.Resource.Scopes)
 }
 
-func TestAccessKeyUpdateWithResourceKeepsScopes(t *testing.T) {
+func TestAccessKeyUpdateWithoutResourceKeepsResource(t *testing.T) {
 	response := map[string]any{"key": map[string]any{"id": "ak1", "name": "abc"}}
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		req := map[string]any{}
@@ -274,15 +274,32 @@ func TestAccessKeyUpdateWithResourceKeepsScopes(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestAccessKeyUpdateWithResourceSendsID(t *testing.T) {
+func TestAccessKeyUpdateChangeResource(t *testing.T) {
+	response := map[string]any{"key": map[string]any{"id": "ak1", "name": "abc", "resource": map[string]any{"id": "r2", "scopes": []string{"read", "write"}}}}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.EqualValues(t, map[string]any{"id": "r2", "scopes": []any{"read", "write"}}, req["resource"])
+	}, response))
+	res, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{ID: "r2", Scopes: []string{"read", "write"}})
+	require.NoError(t, err)
+	require.NotNil(t, res.Resource)
+	require.Equal(t, "r2", res.Resource.ID)
+}
+
+func TestAccessKeyUpdateRemoveResource(t *testing.T) {
 	response := map[string]any{"key": map[string]any{"id": "ak1", "name": "abc"}}
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		req := map[string]any{}
 		require.NoError(t, helpers.ReadBody(r, &req))
-		require.EqualValues(t, map[string]any{"id": "r1", "scopes": []any{"read", "write"}}, req["resource"])
+		// An empty resource must be sent as an empty object, not dropped
+		resource, ok := req["resource"]
+		require.True(t, ok)
+		require.EqualValues(t, map[string]any{}, resource)
 	}, response))
-	_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{ID: "r1", Scopes: []string{"read", "write"}})
+	res, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{})
 	require.NoError(t, err)
+	require.Nil(t, res.Resource)
 }
 
 func TestAccessKeyUpdateWithResourceError(t *testing.T) {

@@ -1293,13 +1293,21 @@ res, err := descopeClient.Management.AccessKey().Update(context.Background(), "a
 // An access key can be bound to a resource and a selection of the resource's permission scopes.
 // Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions
 // are only those granted by the selected scopes (capped by the user's permissions when userID is set).
-// A key bound to a resource has no roles, and its resource cannot be changed after it is created.
+// A key bound to a resource has no roles.
 cleartext, res, err := descopeClient.Management.AccessKey().Create(context.Background(), "access-key-2", "", 0, nil, nil, "", nil, nil, nil,
 	&descope.AccessKeyResource{ID: "resource-id", Scopes: []string{"read", "write"}})
 
-// Update the selected scopes of a key bound to a resource. A nil resource keeps the current scopes.
+// Update the selected scopes of a key bound to a resource, keeping its resource. A nil resource keeps both as they are.
 res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
 	&descope.AccessKeyResource{Scopes: []string{"read"}})
+
+// Move a key to another resource (or bind a regular key without roles to one) by setting the resource ID.
+res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{ID: "other-resource-id", Scopes: []string{"read"}})
+
+// Remove the resource with an empty resource, turning the key back into a regular key that can have roles.
+res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{})
 
 // Access keys can be deactivated to prevent usage. This can be undone using "activate".
 err := descopeClient.Management.AccessKey().Deactivate(context.Background(), "access-key-id")
