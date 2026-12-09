@@ -94,7 +94,8 @@ func (a *accessKey) Update(ctx context.Context, id, name string, description *st
 	}
 	if resource != nil {
 		if resource.Remove {
-			body["removeResource"] = true
+			// an empty resource removes the key's resource
+			body["resource"] = map[string]any{}
 		} else {
 			body["resource"] = makeAccessKeyResourceBody(resource)
 		}

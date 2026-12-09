@@ -279,8 +279,6 @@ func TestAccessKeyUpdateWithoutResourceKeepsResource(t *testing.T) {
 		require.NoError(t, helpers.ReadBody(r, &req))
 		_, ok := req["resource"]
 		require.False(t, ok)
-		_, ok = req["removeResource"]
-		require.False(t, ok)
 	}, response))
 	_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
@@ -316,9 +314,7 @@ func TestAccessKeyUpdateRemoveResource(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		req := map[string]any{}
 		require.NoError(t, helpers.ReadBody(r, &req))
-		require.Equal(t, true, req["removeResource"])
-		_, ok := req["resource"]
-		require.False(t, ok)
+		require.Equal(t, map[string]any{}, req["resource"])
 	}, response))
 	res, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{Remove: true})
 	require.NoError(t, err)
