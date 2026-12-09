@@ -662,10 +662,12 @@ type AccessKey interface {
 	//   - nil keeps the key's resource and scopes as they are.
 	//   - &descope.AccessKeyResource{ID: "resource-id", Scopes: []string{...}} binds the key to that resource with
 	//     those scopes. This also works on a key that is not bound to a resource yet, which must then have no roles.
+	//     The scopes are not carried over from the current resource, so they are required.
 	//   - &descope.AccessKeyResource{Scopes: []string{...}} keeps the key's current resource and replaces its
-	//     scopes. A key bound to a resource must keep at least one scope, so an empty Scopes slice is rejected.
+	//     scopes. A key bound to a resource must keep at least one scope, so a resource without scopes is rejected.
 	//   - &descope.AccessKeyResource{Remove: true} removes the resource, turning the key back into a regular key
-	//     that can have roles. Remove cannot be combined with ID or Scopes.
+	//     that can have roles. Remove cannot be combined with ID or Scopes. It is rejected for a key with a userID,
+	//     which would otherwise carry all of the user's roles, and does nothing for a key with no resource.
 	//
 	// IMPORTANT: id and name are mandatory parameters.
 	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error)

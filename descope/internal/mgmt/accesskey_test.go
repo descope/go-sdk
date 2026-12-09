@@ -292,18 +292,16 @@ func TestAccessKeyUpdateChangeResource(t *testing.T) {
 	require.Equal(t, "r2", res.Resource.ID)
 }
 
-func TestAccessKeyUpdateWithEmptyScopesSendsEmptyScopes(t *testing.T) {
-	response := map[string]any{"key": map[string]any{"id": "ak1", "name": "abc"}}
-	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
-		req := map[string]any{}
-		require.NoError(t, helpers.ReadBody(r, &req))
-		// An explicitly empty scopes slice must reach the server as [], never as an empty resource
-		require.EqualValues(t, map[string]any{"scopes": []any{}}, req["resource"])
-		_, ok := req["removeResource"]
-		require.False(t, ok)
-	}, response))
-	_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, &descope.AccessKeyResource{Scopes: []string{}})
-	require.NoError(t, err)
+func TestAccessKeyUpdateResourceWithoutScopesError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(_ *http.Request) {
+		require.Fail(t, "no request should be sent")
+	}))
+	// The scopes are not carried over from the key, so a resource ID alone, an empty selection and an empty resource
+	// are all rejected before any request
+	for _, resource := range []*descope.AccessKeyResource{{ID: "r2"}, {Scopes: []string{}}, {}} {
+		_, err := mgmt.AccessKey().Update(context.Background(), "ak1", "abc", nil, nil, nil, nil, nil, nil, resource)
+		require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	}
 }
 
 func TestAccessKeyUpdateRemoveResource(t *testing.T) {

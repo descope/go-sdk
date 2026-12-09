@@ -1302,10 +1302,12 @@ res, err := descopeClient.Management.AccessKey().Update(context.Background(), "a
 	&descope.AccessKeyResource{Scopes: []string{"read"}})
 
 // Move a key to another resource (or bind a regular key without roles to one) by setting the resource ID.
+// The scopes are required, since they are not carried over from the current resource.
 res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
 	&descope.AccessKeyResource{ID: "other-resource-id", Scopes: []string{"read"}})
 
 // Remove the resource explicitly with Remove, turning the key back into a regular key that can have roles.
+// This is rejected for a key created with a userID, and does nothing for a key with no resource.
 res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
 	&descope.AccessKeyResource{Remove: true})
 

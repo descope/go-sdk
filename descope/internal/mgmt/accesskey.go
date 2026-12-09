@@ -65,6 +65,11 @@ func (a *accessKey) Update(ctx context.Context, id, name string, description *st
 	if resource != nil && resource.Remove && (resource.ID != "" || resource.Scopes != nil) {
 		return nil, utils.NewInvalidArgumentError("resource.Remove")
 	}
+	// The scopes are never carried over from the key, so setting or changing the resource always names them, and an
+	// empty resource is a mistake rather than a removal
+	if resource != nil && !resource.Remove && len(resource.Scopes) == 0 {
+		return nil, utils.NewInvalidArgumentError("resource.Scopes")
+	}
 	body := map[string]any{"id": id, "name": name}
 	if description != nil {
 		body["description"] = *description
