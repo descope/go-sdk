@@ -634,7 +634,8 @@ type AccessKey interface {
 	// The permittedIPs parameter is an optional list of IP addresses or CIDR ranges that are allowed to use this access key.
 	// If not provided, all IPs are allowed.
 	// The resource parameter is optional, and binds the key to one resource and a selection
-	// of the resource's permission scopes. A nil resource creates a regular access key.
+	// of the resource's permission scopes. Its ID and at least one scope are required. A nil
+	// resource creates a regular access key.
 	//
 	// Exchanging a key bound to a resource returns a token whose audience is the resource's URIs,
 	// and whose permissions are only those granted by the selected scopes. For a key with a userID,

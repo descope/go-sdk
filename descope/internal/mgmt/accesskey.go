@@ -25,6 +25,9 @@ func (a *accessKey) Create(ctx context.Context, name string, description string,
 	if resource != nil && resource.ID == "" {
 		return "", nil, utils.NewInvalidArgumentError("resource.ID")
 	}
+	if resource != nil && len(resource.Scopes) == 0 {
+		return "", nil, utils.NewInvalidArgumentError("resource.Scopes")
+	}
 	body := makeCreateAccessKeyBody(name, expireTime, roleNames, tenants, userID, customClaims, description, permittedIPs, customAttributes, resource)
 	res, err := a.client.DoPostRequest(ctx, api.Routes.ManagementAccessKeyCreate(), body, nil, "")
 	if err != nil {
@@ -187,15 +190,13 @@ func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, 
 	return body
 }
 
-// makeAccessKeyResourceBody sends scopes whenever they are non-nil, so an explicitly empty slice reaches the
-// server as [] (and is rejected there for a key bound to a resource) instead of being dropped
+// makeAccessKeyResourceBody builds the resource of a create or update request. Create and Update reject a resource
+// without scopes before calling it, so the scopes are always sent; the ID is omitted on an update that keeps the
+// key's current resource.
 func makeAccessKeyResourceBody(resource *descope.AccessKeyResource) map[string]any {
-	body := map[string]any{}
+	body := map[string]any{"scopes": resource.Scopes}
 	if resource.ID != "" {
 		body["id"] = resource.ID
-	}
-	if resource.Scopes != nil {
-		body["scopes"] = resource.Scopes
 	}
 	return body
 }

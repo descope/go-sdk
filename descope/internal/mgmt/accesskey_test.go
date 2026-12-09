@@ -97,7 +97,9 @@ func TestAccessKeyCreateWithoutResource(t *testing.T) {
 }
 
 func TestAccessKeyCreateWithResourceError(t *testing.T) {
-	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(_ *http.Request) {
+		require.Fail(t, "no request should be sent")
+	}))
 	_, _, err := mgmt.AccessKey().Create(context.Background(), "abc", "", 0, nil, nil, "", nil, nil, nil, &descope.AccessKeyResource{Scopes: []string{"read"}})
 	require.ErrorIs(t, err, descope.ErrInvalidArguments)
 	_, _, err = mgmt.AccessKey().Create(context.Background(), "", "", 0, nil, nil, "", nil, nil, nil, &descope.AccessKeyResource{ID: "r1", Scopes: []string{"read"}})
@@ -105,6 +107,11 @@ func TestAccessKeyCreateWithResourceError(t *testing.T) {
 	// Remove only applies to update
 	_, _, err = mgmt.AccessKey().Create(context.Background(), "abc", "", 0, nil, nil, "", nil, nil, nil, &descope.AccessKeyResource{ID: "r1", Remove: true})
 	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	// A resource needs at least one scope, as on update
+	for _, scopes := range [][]string{nil, {}} {
+		_, _, err = mgmt.AccessKey().Create(context.Background(), "abc", "", 0, nil, nil, "", nil, nil, nil, &descope.AccessKeyResource{ID: "r1", Scopes: scopes})
+		require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	}
 }
 
 func TestAccessKeyLoadSuccess(t *testing.T) {
