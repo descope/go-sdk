@@ -2562,7 +2562,7 @@ func (c *Client) addDescopeHeaders(req *http.Request) {
 	if c.rateLimitTier != "" {
 		req.Header.Set("x-descope-license", c.rateLimitTier)
 	}
-	if c.fgaLicenseType != "" && strings.Contains(req.URL.Path, "/mgmt/fga/") {
+	if c.fgaLicenseType != "" && (strings.Contains(req.URL.Path, "/mgmt/fga/") || strings.Contains(req.URL.Path, "/mgmt/authz/")) {
 		req.Header.Set("x-descope-fga-license", c.fgaLicenseType)
 	}
 }

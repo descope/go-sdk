@@ -694,6 +694,7 @@ func TestFGALicenseHeader(t *testing.T) {
 	}{
 		{name: "FGA path", fgaLicenseType: "fga-enterprise", path: Routes.ManagementFGACheck(), expected: "fga-enterprise"},
 		{name: "FGA cache URL", fgaLicenseType: "fga-enterprise", path: Routes.ManagementFGACheck(), options: &HTTPRequest{BaseURL: "https://fgacache.example.com"}, expected: "fga-enterprise"},
+		{name: "authz path", fgaLicenseType: "fga-enterprise", path: Routes.ManagementAuthzSchemaDelete(), expected: "fga-enterprise"},
 		{name: "non-FGA path", fgaLicenseType: "fga-enterprise", path: Routes.ManagementUserLoad()},
 		{name: "empty license", path: Routes.ManagementFGACheck()},
 	}
