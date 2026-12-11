@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.44.0](https://github.com/descope/go-sdk/compare/v1.43.1...v1.44.0) (2026-12-11)
+
+
+### Features
+
+* **mgmt:** bind access keys to a resource and its permission scopes ([#974](https://github.com/descope/go-sdk/issues/974)) ([f1e1789](https://github.com/descope/go-sdk/commit/f1e17894205071a945664ccbc1a45df892eaa60a))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.43.1 ([#969](https://github.com/descope/go-sdk/issues/969)) ([c8df2aa](https://github.com/descope/go-sdk/commit/c8df2aa0cbea784c450ba95c403b5d4e643c4e23))
+
 ## [1.43.1](https://github.com/descope/go-sdk/compare/v1.43.0...v1.43.1) (2026-12-06)
 
 
