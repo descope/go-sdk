@@ -54,7 +54,7 @@ func (s *thirdPartyApplication) UpdateApplication(ctx context.Context, appReques
 	return err
 }
 
-func (s *thirdPartyApplication) PatchApplication(ctx context.Context, appRequest *descope.ThirdPartyApplicationRequest) error {
+func (s *thirdPartyApplication) PatchApplication(ctx context.Context, appRequest *descope.PatchThirdPartyApplicationRequest) error {
 	if appRequest == nil {
 		return utils.NewInvalidArgumentError("appRequest")
 	}
@@ -62,7 +62,7 @@ func (s *thirdPartyApplication) PatchApplication(ctx context.Context, appRequest
 		return utils.NewInvalidArgumentError("appRequest.id")
 	}
 
-	req := makeCreateUpdateThirdPartyApplicationRequest(appRequest)
+	req := makePatchThirdPartyApplicationRequest(appRequest)
 	_, err := s.client.DoPostRequest(ctx, api.Routes.ManagementThirdPartyApplicationPatch(), req, nil, "")
 	return err
 }
@@ -119,6 +119,12 @@ func (s *thirdPartyApplication) LoadAllApplications(ctx context.Context, options
 		"page":  options.Page,
 		"limit": options.Limit,
 	}
+	if options.CreatedBy != "" {
+		req["createdBy"] = options.CreatedBy
+	}
+	if options.Agentic != nil {
+		req["agentic"] = *options.Agentic
+	}
 
 	res, err := s.client.DoPostRequest(ctx, api.Routes.ManagementThirdPartyApplicationLoadAll(), req, nil, "")
 	if err != nil {
@@ -147,6 +153,77 @@ func (s *thirdPartyApplication) GetApplicationSecret(ctx context.Context, id str
 	return res.Cleartext, nil
 }
 
+func (s *thirdPartyApplication) AddApplicationSecret(ctx context.Context, id string, name string, expireTime int32) (*descope.ClientSecretMeta, string, error) {
+	if id == "" {
+		return nil, "", utils.NewInvalidArgumentError("id")
+	}
+	if name == "" {
+		return nil, "", utils.NewInvalidArgumentError("name")
+	}
+	req := map[string]any{
+		"id":         id,
+		"name":       name,
+		"expireTime": expireTime,
+	}
+	httpRes, err := s.client.DoPostRequest(ctx, api.Routes.ManagementThirdPartyApplicationSecretAdd(), req, nil, "")
+	if err != nil {
+		return nil, "", err
+	}
+	res := struct {
+		Meta      *descope.ClientSecretMeta `json:"meta"`
+		Cleartext string                    `json:"cleartext"`
+	}{}
+	if err = utils.Unmarshal([]byte(httpRes.BodyStr), &res); err != nil {
+		return nil, "", err
+	}
+	return res.Meta, res.Cleartext, nil
+}
+
+func (s *thirdPartyApplication) RevealApplicationSecret(ctx context.Context, id string, secretName string) (string, error) {
+	if id == "" {
+		return "", utils.NewInvalidArgumentError("id")
+	}
+	queryParams := map[string]string{"id": id}
+	if secretName != "" {
+		queryParams["secretName"] = secretName
+	}
+	req := &api.HTTPRequest{
+		QueryParams: queryParams,
+	}
+	httpRes, err := s.client.DoGetRequest(ctx, api.Routes.ManagementThirdPartyApplicationSecret(), req, "")
+	if err != nil {
+		return "", err
+	}
+	res := struct {
+		Cleartext string `json:"cleartext"`
+	}{}
+	if err = utils.Unmarshal([]byte(httpRes.BodyStr), &res); err != nil {
+		return "", err
+	}
+	return res.Cleartext, nil
+}
+
+func (s *thirdPartyApplication) RevokeApplicationSecret(ctx context.Context, id string, name string) ([]*descope.ClientSecretMeta, error) {
+	if id == "" {
+		return nil, utils.NewInvalidArgumentError("id")
+	}
+	req := map[string]any{
+		"id":   id,
+		"name": name,
+	}
+	httpRes, err := s.client.DoPostRequest(ctx, api.Routes.ManagementThirdPartyApplicationSecretRevoke(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	res := struct {
+		Secrets []*descope.ClientSecretMeta `json:"secrets"`
+	}{}
+	if err = utils.Unmarshal([]byte(httpRes.BodyStr), &res); err != nil {
+		return nil, err
+	}
+	return res.Secrets, nil
+}
+
 func (s *thirdPartyApplication) RotateApplicationSecret(ctx context.Context, id string) (string, error) {
 	if id == "" {
 		return "", utils.NewInvalidArgumentError("id")
@@ -163,6 +240,37 @@ func (s *thirdPartyApplication) RotateApplicationSecret(ctx context.Context, id 
 		return "", err
 	}
 	return res.Cleartext, nil
+}
+
+func (s *thirdPartyApplication) CreateConsent(ctx context.Context, consentRequest *descope.ThirdPartyApplicationConsentCreateRequest) (*descope.ThirdPartyApplicationConsent, error) {
+	if consentRequest == nil {
+		return nil, utils.NewInvalidArgumentError("consentRequest")
+	}
+	if consentRequest.AppID == "" {
+		return nil, utils.NewInvalidArgumentError("consentRequest.AppID")
+	}
+	if consentRequest.UserID == "" {
+		return nil, utils.NewInvalidArgumentError("consentRequest.UserID")
+	}
+
+	req := map[string]any{
+		"appId":      consentRequest.AppID,
+		"userId":     consentRequest.UserID,
+		"scopes":     consentRequest.Scopes,
+		"tenantId":   consentRequest.TenantID,
+		"expireTime": consentRequest.ExpireTime,
+	}
+	httpRes, err := s.client.DoPostRequest(ctx, api.Routes.ManagementThirdPartyApplicationCreateConsent(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	res := struct {
+		Consent *descope.ThirdPartyApplicationConsent `json:"consent"`
+	}{}
+	if err = utils.Unmarshal([]byte(httpRes.BodyStr), &res); err != nil {
+		return nil, err
+	}
+	return res.Consent, nil
 }
 
 func (s *thirdPartyApplication) DeleteConsents(ctx context.Context, consentRequest *descope.ThirdPartyApplicationConsentDeleteOptions) error {
@@ -221,7 +329,7 @@ func (s *thirdPartyApplication) SearchConsents(ctx context.Context, consentReque
 }
 
 func makeCreateUpdateThirdPartyApplicationRequest(appRequest *descope.ThirdPartyApplicationRequest) map[string]any {
-	return map[string]any{
+	req := map[string]any{
 		"id":                   appRequest.ID,
 		"name":                 appRequest.Name,
 		"description":          appRequest.Description,
@@ -234,7 +342,84 @@ func makeCreateUpdateThirdPartyApplicationRequest(appRequest *descope.ThirdParty
 		"customAttributes":     appRequest.CustomAttributes,
 		"forcePkce":            appRequest.ForcePkce,
 		"defaultAudience":      appRequest.DefaultAudience,
+		"clientType":           appRequest.ClientType,
+		"forceDpop":            appRequest.ForceDpop,
 	}
+	if appRequest.SessionSettings != nil {
+		req["sessionSettings"] = appRequest.SessionSettings
+	}
+	// Sent only when set: on update an absent tokenHookSettings keeps the stored hook.
+	if appRequest.TokenHookSettings != nil {
+		req["tokenHookSettings"] = appRequest.TokenHookSettings
+	}
+	// Sent only when set: on update an absent field keeps the stored value, while false or an empty createdBy
+	// would reset it for callers that never set these fields.
+	if appRequest.Agentic {
+		req["agentic"] = true
+	}
+	if appRequest.CreatedBy != "" {
+		req["createdBy"] = appRequest.CreatedBy
+	}
+	return req
+}
+
+// makePatchThirdPartyApplicationRequest sends only the fields the caller set.
+func makePatchThirdPartyApplicationRequest(appRequest *descope.PatchThirdPartyApplicationRequest) map[string]any {
+	res := map[string]any{
+		"id": appRequest.ID,
+	}
+	if appRequest.Name != nil {
+		res["name"] = *appRequest.Name
+	}
+	if appRequest.Description != nil {
+		res["description"] = *appRequest.Description
+	}
+	if appRequest.Logo != nil {
+		res["logo"] = *appRequest.Logo
+	}
+	if appRequest.LoginPageURL != nil {
+		res["loginPageUrl"] = *appRequest.LoginPageURL
+	}
+	if appRequest.ApprovedCallbackUrls != nil {
+		res["approvedCallbackUrls"] = *appRequest.ApprovedCallbackUrls
+	}
+	if appRequest.PermissionsScopes != nil {
+		res["permissionsScopes"] = *appRequest.PermissionsScopes
+	}
+	if appRequest.ScopeClaimMapping != nil {
+		res["scopeClaimMapping"] = *appRequest.ScopeClaimMapping
+	}
+	if appRequest.JWTBearerSettings != nil {
+		res["jwtBearerSettings"] = appRequest.JWTBearerSettings
+	}
+	if appRequest.CustomAttributes != nil {
+		res["customAttributes"] = appRequest.CustomAttributes
+	}
+	if appRequest.ForcePkce != nil {
+		res["forcePkce"] = *appRequest.ForcePkce
+	}
+	if appRequest.DefaultAudience != nil {
+		res["defaultAudience"] = *appRequest.DefaultAudience
+	}
+	if appRequest.ClientType != nil {
+		res["clientType"] = *appRequest.ClientType
+	}
+	if appRequest.ForceDpop != nil {
+		res["forceDpop"] = *appRequest.ForceDpop
+	}
+	if appRequest.Agentic != nil {
+		res["agentic"] = *appRequest.Agentic
+	}
+	if appRequest.CreatedBy != nil {
+		res["createdBy"] = *appRequest.CreatedBy
+	}
+	if appRequest.SessionSettings != nil {
+		res["sessionSettings"] = appRequest.SessionSettings
+	}
+	if appRequest.TokenHookSettings != nil {
+		res["tokenHookSettings"] = appRequest.TokenHookSettings
+	}
+	return res
 }
 
 func unmarshalLoadThirdPartyApplicationResponse(res *api.HTTPResponse) (*descope.ThirdPartyApplication, error) {

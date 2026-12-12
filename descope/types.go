@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/descope/go-sdk/descope/logger"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 	"golang.org/x/exp/maps"
 )
 
@@ -29,6 +29,7 @@ type AuthenticationInfo struct {
 	User         *UserResponse `json:"user,omitempty"`
 	FirstSeen    bool          `json:"firstSeen,omitempty"`
 	IDPResponse  *IDPResponse  `json:"idpResponse,omitempty"`
+	TenantSSOID  string        `json:"tenantSSOID,omitempty"` // the id of the tenant SSO configuration that performed the authentication (populated on SSO exchange)
 }
 
 // IDPResponse contains IDP groups, SAML attributes, and OIDC claims returned from SSO authentication.
@@ -51,6 +52,16 @@ type UserTrustedDevice struct {
 	LastLoginTime  time.Time `json:"lastLoginTime,omitempty"`
 	ExpirationTime time.Time `json:"expirationTime,omitempty"`
 	LastLocation   string    `json:"lastLocation,omitempty"`
+}
+
+// LogoutSessionRange represents a time range of session creation times whose sessions are logged out.
+// It is the range the server stored; the server may store a later After than requested, since a
+// range cannot start before the capability's rollout in the environment.
+type LogoutSessionRange struct {
+	ID           string    `json:"id,omitempty"`
+	After        time.Time `json:"after,omitempty"`
+	Before       time.Time `json:"before,omitempty"`
+	SessionTypes []string  `json:"sessionTypes,omitempty"`
 }
 
 // UserPasskey represents a registered passkey (WebAuthn credential) for a user.
@@ -147,9 +158,15 @@ type SSOSAMLSettingsResponse struct {
 	GroupsPriority                  []string                    `json:"groupsPriority,omitempty"` // list of group names in priority order (first = highest priority)
 	RedirectURL                     string                      `json:"redirectUrl,omitempty"`
 	FgaMappings                     map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations             []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies
 	ConfigFGATenantIDResourcePrefix string                      `json:"configFGATenantIDResourcePrefix,omitempty"`
 	ConfigFGATenantIDResourceSuffix string                      `json:"configFGATenantIDResourceSuffix,omitempty"`
 	LastSuccessTestTime             int32                       `json:"lastSuccessTestTime,omitempty"` // epoch seconds of the last successful SSO test login on this configuration (read-only)
+	DisableSignRequest              bool                        `json:"disableSignRequest,omitempty"`  // true when Descope sends the SAML AuthnRequest to this IdP unsigned
+	AcceptedAudiences               []string                    `json:"acceptedAudiences,omitempty"`   // audience values a SAML assertion may carry in place of the SP entity ID (see SSOSAMLSettings.AcceptedAudiences)
+	SingleLogoutEnabled             bool                        `json:"singleLogoutEnabled,omitempty"` // true when SAML single logout is on for this configuration
+	IdpSingleLogoutURL              string                      `json:"idpSingleLogoutUrl,omitempty"`  // the IdP's SingleLogoutService URL set on the configuration; empty when it is taken from the IdP metadata
+	SpSingleLogoutURL               string                      `json:"spSingleLogoutUrl,omitempty"`   // Descope's single logout URL for this configuration, to set as the Single Logout URL in the IdP
 }
 
 type SSOSAMLSettings struct {
@@ -158,11 +175,53 @@ type SSOSAMLSettings struct {
 	IdpCert                         string                      `json:"idpCert,omitempty"`
 	AttributeMapping                *AttributeMapping           `json:"attributeMapping,omitempty"`
 	RoleMappings                    []*RoleMapping              `json:"roleMappings,omitempty"`
-	DefaultSSORoles                 []string                    `json:"defaultSSORoles,omitempty"` // roles names
+	DefaultSSORoles                 []string                    `json:"defaultSSORoles,omitempty"` // roles names; nil keeps the stored roles, an empty non-nil slice clears them
 	GroupsPriority                  []string                    `json:"groupsPriority,omitempty"`  // list of group names in priority order (first = highest priority)
 	FgaMappings                     map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations             []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
 	ConfigFGATenantIDResourcePrefix string                      `json:"configFGATenantIDResourcePrefix,omitempty"`
 	ConfigFGATenantIDResourceSuffix string                      `json:"configFGATenantIDResourceSuffix,omitempty"`
+
+	// DisableSignRequest leaves the SAML AuthnRequest Descope sends to the IdP unsigned. Set it only for
+	// IdPs that reject a signed request because their trusted provider entry holds no signing certificate
+	// for Descope. Defaults to false, i.e. requests are signed.
+	DisableSignRequest bool `json:"disableSignRequest,omitempty"`
+
+	// AuthenticationOnly classifies the configuration as verifying identity only: a login through it
+	// does not create, update or sign in a user, and returns the IdP response instead of a session.
+	//
+	// It is a pointer because, unlike the rest of this object, the server treats it as optional rather
+	// than as part of the full replacement: nil is not sent and leaves whatever is stored, so an
+	// ordinary settings save cannot clear a classification by omission. False clears it.
+	AuthenticationOnly *bool `json:"authenticationOnly,omitempty"`
+
+	// JITDisabled turns off JIT provisioning for this SSO configuration: a login through it signs in
+	// only users who already exist and refuses anyone else instead of creating them. It applies to the
+	// configuration named by the ssoID argument, or to the tenant's default configuration when ssoID
+	// is empty. A pointer for the same reason as AuthenticationOnly: nil is not sent and keeps the
+	// stored value, false turns JIT back on. Read it back from SSOTenantSettingsResponse.JITDisabled.
+	JITDisabled *bool `json:"jitDisabled,omitempty"`
+
+	// AcceptedAudiences lists audience values a SAML assertion from the IdP may carry in place of the
+	// configuration's SP entity ID, for IdPs that send a different audience and can't be changed. A value
+	// matches exactly, ignoring surrounding whitespace, and an empty string accepts an empty audience.
+	// Up to 20 values of up to 1000 characters each.
+	//
+	// nil keeps the stored values. Any non-nil slice replaces them, so an empty non-nil slice clears
+	// them. Read them back from SSOSAMLSettingsResponse.AcceptedAudiences.
+	AcceptedAudiences []string `json:"acceptedAudiences,omitempty"`
+
+	// SingleLogoutEnabled turns SAML single logout on for this SSO configuration: a logout with
+	// LogoutOptions.SSOLogout then also logs the user out of the IdP. Off by default. The IdP must have
+	// single logout set up with Descope's single logout URL (SSOSAMLSettingsResponse.SpSingleLogoutURL)
+	// and SP signing certificate. A pointer for the same reason as AuthenticationOnly: nil is not sent
+	// and keeps the stored value, false turns it off.
+	SingleLogoutEnabled *bool `json:"singleLogoutEnabled,omitempty"`
+
+	// IdpSingleLogoutURL is the IdP's SingleLogoutService URL (HTTP-Redirect binding) used for single
+	// logout. nil is not sent and keeps the stored value; an empty string clears it, and the URL is
+	// then taken from the IdP metadata.
+	IdpSingleLogoutURL *string `json:"idpSingleLogoutUrl,omitempty"`
 
 	// NOTICE - the following fields should be overridden only in case of SSO migration, otherwise, do not modify these fields
 	SpACSUrl   string `json:"spACSUrl,omitempty"`
@@ -174,11 +233,53 @@ type SSOSAMLSettingsByMetadata struct {
 	IdpEntityID                     string                      `json:"entityId,omitempty"` // IdP entity ID - set so IdP-initiated login can resolve the tenant by the SAML response issuer
 	AttributeMapping                *AttributeMapping           `json:"attributeMapping,omitempty"`
 	RoleMappings                    []*RoleMapping              `json:"roleMappings,omitempty"`
-	DefaultSSORoles                 []string                    `json:"defaultSSORoles,omitempty"` // roles names
+	DefaultSSORoles                 []string                    `json:"defaultSSORoles,omitempty"` // roles names; nil keeps the stored roles, an empty non-nil slice clears them
 	GroupsPriority                  []string                    `json:"groupsPriority,omitempty"`  // list of group names in priority order (first = highest priority)
 	FgaMappings                     map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations             []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
 	ConfigFGATenantIDResourcePrefix string                      `json:"configFGATenantIDResourcePrefix,omitempty"`
 	ConfigFGATenantIDResourceSuffix string                      `json:"configFGATenantIDResourceSuffix,omitempty"`
+
+	// DisableSignRequest leaves the SAML AuthnRequest Descope sends to the IdP unsigned. Set it only for
+	// IdPs that reject a signed request because their trusted provider entry holds no signing certificate
+	// for Descope. Defaults to false, i.e. requests are signed.
+	DisableSignRequest bool `json:"disableSignRequest,omitempty"`
+
+	// AuthenticationOnly classifies the configuration as verifying identity only: a login through it
+	// does not create, update or sign in a user, and returns the IdP response instead of a session.
+	//
+	// It is a pointer because, unlike the rest of this object, the server treats it as optional rather
+	// than as part of the full replacement: nil is not sent and leaves whatever is stored, so an
+	// ordinary settings save cannot clear a classification by omission. False clears it.
+	AuthenticationOnly *bool `json:"authenticationOnly,omitempty"`
+
+	// JITDisabled turns off JIT provisioning for this SSO configuration: a login through it signs in
+	// only users who already exist and refuses anyone else instead of creating them. It applies to the
+	// configuration named by the ssoID argument, or to the tenant's default configuration when ssoID
+	// is empty. A pointer for the same reason as AuthenticationOnly: nil is not sent and keeps the
+	// stored value, false turns JIT back on. Read it back from SSOTenantSettingsResponse.JITDisabled.
+	JITDisabled *bool `json:"jitDisabled,omitempty"`
+
+	// AcceptedAudiences lists audience values a SAML assertion from the IdP may carry in place of the
+	// configuration's SP entity ID, for IdPs that send a different audience and can't be changed. A value
+	// matches exactly, ignoring surrounding whitespace, and an empty string accepts an empty audience.
+	// Up to 20 values of up to 1000 characters each.
+	//
+	// nil keeps the stored values. Any non-nil slice replaces them, so an empty non-nil slice clears
+	// them. Read them back from SSOSAMLSettingsResponse.AcceptedAudiences.
+	AcceptedAudiences []string `json:"acceptedAudiences,omitempty"`
+
+	// SingleLogoutEnabled turns SAML single logout on for this SSO configuration: a logout with
+	// LogoutOptions.SSOLogout then also logs the user out of the IdP. Off by default. The IdP must have
+	// single logout set up with Descope's single logout URL (SSOSAMLSettingsResponse.SpSingleLogoutURL)
+	// and SP signing certificate. A pointer for the same reason as AuthenticationOnly: nil is not sent
+	// and keeps the stored value, false turns it off.
+	SingleLogoutEnabled *bool `json:"singleLogoutEnabled,omitempty"`
+
+	// IdpSingleLogoutURL is the IdP's SingleLogoutService URL (HTTP-Redirect binding) used for single
+	// logout. nil is not sent and keeps the stored value; an empty string clears it, and the URL is
+	// then taken from the IdP metadata.
+	IdpSingleLogoutURL *string `json:"idpSingleLogoutUrl,omitempty"`
 
 	// NOTICE - the following fields should be overridden only in case of SSO migration, otherwise, do not modify these fields
 	SpACSUrl   string `json:"spACSUrl,omitempty"`
@@ -216,10 +317,36 @@ type SSOOIDCSettings struct {
 	GrantType            string                      `json:"grantType,omitempty"`
 	Issuer               string                      `json:"issuer,omitempty"`
 	GroupsMapping        []*GroupsMapping            `json:"groupsMapping,omitempty"`
-	DefaultSSORoles      []string                    `json:"defaultSSORoles,omitempty"`
-	GroupsPriority       []string                    `json:"groupsPriority,omitempty"` // list of group names in priority order (first = highest priority)
+	DefaultSSORoles      []string                    `json:"defaultSSORoles,omitempty"` // roles names; on configure nil keeps the stored roles, an empty non-nil slice clears them
+	GroupsPriority       []string                    `json:"groupsPriority,omitempty"`  // list of group names in priority order (first = highest priority)
 	FgaMappings          map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations  []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
 	LastSuccessTestTime  int32                       `json:"lastSuccessTestTime,omitempty"` // epoch seconds of the last successful SSO test login on this configuration (read-only, ignored on configure)
+
+	// AuthenticationOnly classifies the configuration as verifying identity only: a login through it
+	// does not create, update or sign in a user, and returns the IdP response instead of a session.
+	//
+	// It is a pointer because, unlike the rest of this object, the server treats it as optional rather
+	// than as part of the full replacement: nil is not sent and leaves whatever is stored, so an
+	// ordinary settings save cannot clear a classification by omission. False clears it.
+	//
+	// Write-only. This struct is also the Oidc field of SSOTenantSettingsResponse, where the server
+	// never sets it - read SSOTenantSettingsResponse.AuthenticationOnly instead, which answers for the
+	// whole configuration rather than one protocol.
+	AuthenticationOnly *bool `json:"authenticationOnly,omitempty"`
+
+	// UsePkce sends a PKCE (S256) code challenge to the IdP and the code verifier on the code exchange.
+	// A pointer for the same reason as AuthenticationOnly: nil is not sent and keeps the stored value,
+	// false turns it off. Not allowed with the implicit grant type. Set on load responses.
+	UsePkce *bool `json:"usePkce,omitempty"`
+
+	// JITDisabled turns off JIT provisioning for this SSO configuration: a login through it signs in
+	// only users who already exist and refuses anyone else instead of creating them. It applies to the
+	// configuration named by the ssoID argument, or to the tenant's default configuration when ssoID
+	// is empty. A pointer for the same reason as AuthenticationOnly: nil is not sent and keeps the
+	// stored value, false turns JIT back on. Write-only like AuthenticationOnly: read it back from
+	// SSOTenantSettingsResponse.JITDisabled.
+	JITDisabled *bool `json:"jitDisabled,omitempty"`
 }
 
 type SSOTenantSettingsResponse struct {
@@ -227,6 +354,14 @@ type SSOTenantSettingsResponse struct {
 	Saml   *SSOSAMLSettingsResponse `json:"saml,omitempty"`
 	Oidc   *SSOOIDCSettings         `json:"oidc,omitempty"`
 	SSOID  string                   `json:"ssoId,omitempty"`
+	// AuthenticationOnly marks the configuration as verifying identity only: a login through it
+	// creates no user and issues no session. This is the field to read on a load; the one nested
+	// under Oidc is write-only and the server never sets it.
+	AuthenticationOnly bool `json:"authenticationOnly,omitempty"`
+	// JITDisabled reports that JIT provisioning is off for this configuration: a login through it
+	// signs in only users who already exist. This is the field to read on a load; the one nested
+	// under Oidc is write-only and the server never sets it.
+	JITDisabled bool `json:"jitDisabled,omitempty"`
 }
 
 type SSOTenantAllSettingsResponse struct {
@@ -411,6 +546,9 @@ func (lo *LoginOptions) IsJWTRequired() bool {
 type AccessKeyLoginOptions struct {
 	CustomClaims   map[string]any `json:"customClaims,omitempty"`
 	SelectedTenant string         `json:"selectedTenant,omitempty"`
+	// Resource is optional, and only applies to an access key bound to a resource. When set, it must exactly
+	// match one of the resource's URIs. The token audience is the resource's URIs either way.
+	Resource string `json:"resource,omitempty"`
 }
 
 type SignUpOptions struct {
@@ -425,6 +563,26 @@ type EmbeddedLinkLoginOptions struct {
 	Timeout int64 `json:"timeout,omitempty"` // timeout in seconds for the embedded link to be valid, default is 60 seconds
 }
 
+// LogoutOptions are the options of a logout or a logout of all devices.
+type LogoutOptions struct {
+	// SSOLogout also logs the user out of their SSO identity provider. When the session signed in through
+	// a SAML SSO configuration with single logout on, LogoutResponse.SSOLogoutURL is set. The Descope
+	// session ends either way.
+	SSOLogout bool `json:"ssoLogout,omitempty"`
+	// RedirectURL is where the browser lands once the identity provider has logged the user out. Used only
+	// with SSOLogout, and must be in the project's approved domains. Empty uses the SSO configuration's
+	// redirect URL.
+	RedirectURL string `json:"redirectUrl,omitempty"`
+}
+
+// LogoutResponse is the result of a logout with LogoutOptions.
+type LogoutResponse struct {
+	// SSOLogoutURL is set by a logout with LogoutOptions.SSOLogout when the session signed in through a SAML
+	// SSO configuration with single logout on: send the browser here to log the user out of the identity
+	// provider too. Empty when there is nothing to do at the identity provider.
+	SSOLogoutURL string `json:"ssoLogoutUrl,omitempty"`
+}
+
 type JWTResponse struct {
 	SessionJwt       string        `json:"sessionJwt,omitempty"`
 	RefreshJwt       string        `json:"refreshJwt,omitempty"`
@@ -435,12 +593,19 @@ type JWTResponse struct {
 	User             *UserResponse `json:"user,omitempty"`
 	FirstSeen        bool          `json:"firstSeen,omitempty"`
 	IDPResponse      *IDPResponse  `json:"idpResponse,omitempty"`
+	TenantSSOID      string        `json:"tenantSSOID,omitempty"`
 }
 
 type EnchantedLinkResponse struct {
 	PendingRef  string `json:"pendingRef,omitempty"`  // Pending referral code used to poll enchanted link authentication status
 	LinkID      string `json:"linkId,omitempty"`      // Link id, on which link the user should click
 	MaskedEmail string `json:"maskedEmail,omitempty"` // Masked email to which the email was sent
+}
+
+type PhoneEnchantedLinkResponse struct {
+	PendingRef  string `json:"pendingRef,omitempty"`  // Pending referral code used to poll enchanted link authentication status
+	LinkID      string `json:"linkId,omitempty"`      // Link id, on which link the user should click
+	MaskedPhone string `json:"maskedPhone,omitempty"` // Masked phone to which the text message was sent
 }
 
 func NewAuthenticationInfo(jRes *JWTResponse, sessionToken, refreshToken *Token) *AuthenticationInfo {
@@ -458,6 +623,7 @@ func NewAuthenticationInfo(jRes *JWTResponse, sessionToken, refreshToken *Token)
 		User:         jRes.User,
 		FirstSeen:    jRes.FirstSeen,
 		IDPResponse:  jRes.IDPResponse,
+		TenantSSOID:  jRes.TenantSSOID,
 	}
 }
 
@@ -466,23 +632,40 @@ func NewToken(JWT string, token jwt.Token) *Token {
 		return nil
 	}
 
-	parts := strings.Split(token.Issuer(), "/")
+	issuer, _ := token.Issuer()
+	parts := strings.Split(issuer, "/")
 	projectID := parts[len(parts)-1]
-	sub := token.Subject()
-	subRaw, ok := token.PrivateClaims()["dsub"]
+	sub, _ := token.Subject()
+	claims := privateClaims(token)
+	subRaw, ok := claims["dsub"]
 	if ok {
 		subStr, ok := subRaw.(string)
 		if ok {
 			sub = subStr
 		}
 	}
+	expiration, _ := token.Expiration()
 	return &Token{
 		JWT:        JWT,
 		ID:         sub,
 		ProjectID:  projectID,
-		Expiration: token.Expiration().Unix(),
-		Claims:     token.PrivateClaims(),
+		Expiration: expiration.Unix(),
+		Claims:     claims,
 	}
+}
+
+func privateClaims(token jwt.Token) map[string]any {
+	claims := map[string]any{}
+	for _, name := range token.Keys() {
+		switch name {
+		case jwt.IssuerKey, jwt.SubjectKey, jwt.AudienceKey, jwt.ExpirationKey, jwt.NotBeforeKey, jwt.IssuedAtKey, jwt.JwtIDKey:
+			continue
+		}
+		var value any
+		_ = token.Get(name, &value)
+		claims[name] = value
+	}
+	return claims
 }
 
 type InviteOptions struct {
@@ -513,6 +696,8 @@ type UserRequest struct {
 	VerifiedPhone      *bool               `json:"verifiedPhone,omitempty"`
 	AdditionalLoginIDs []string            `json:"additionalLoginIds,omitempty"`
 	SSOAppIDs          []string            `json:"ssoAppIDs,omitempty"`
+	FamilyAssociations []*AssociatedFamily `json:"familyAssociations,omitempty"`
+	Strict             bool                `json:"strict,omitempty"`
 }
 
 type PatchUserRequest struct {
@@ -532,6 +717,10 @@ type PatchUserRequest struct {
 	SCIM               *bool                `json:"scim,omitempty"`
 	Status             *UserStatus          `json:"status,omitempty"`
 	AdditionalLoginIDs *[]string            `json:"additionalLoginIds,omitempty"`
+	// FamilyAssociations replaces the user's full family membership when set (even to an empty
+	// list). Leave nil to keep the user's families unchanged.
+	FamilyAssociations *[]*AssociatedFamily `json:"familyAssociations,omitempty"`
+	Strict             bool                 `json:"strict,omitempty"`
 }
 
 type PatchUserBatchRequest struct {
@@ -632,9 +821,26 @@ type UserResponse struct {
 	WebAuthn         bool                            `json:"webauthn,omitempty"`
 	Password         bool                            `json:"password,omitempty"`
 	SAML             bool                            `json:"saml,omitempty"`
+	OIDC             bool                            `json:"oidc,omitempty"`
 	SCIM             bool                            `json:"scim,omitempty"`
 	OAuth            map[string]bool                 `json:"oauth,omitempty"`
 	SSOAppIDs        []string                        `json:"ssoAppIds,omitempty"`
+	Dependent        bool                            `json:"dependent,omitempty"`
+	UserFamilies     []*UserFamily                   `json:"userFamilies,omitempty"`
+	// SCIMTenantID is the tenant whose SCIM connection provisioned the user, empty when none or ambiguous
+	SCIMTenantID string `json:"scimTenantId,omitempty"`
+	// SAMLTenantID is the tenant whose SAML SSO created the user or merged the user's login into it,
+	// empty when none or ambiguous
+	SAMLTenantID string `json:"samlTenantId,omitempty"`
+	// OIDCTenantID is the tenant whose OIDC SSO created the user or merged the user's login into it,
+	// empty when none or ambiguous
+	OIDCTenantID string `json:"oidcTenantId,omitempty"`
+	// LockReason is the auth method that triggered brute-force protection (password, totp,
+	// recovery_codes, security_questions), empty when none
+	LockReason string `json:"lockReason,omitempty"`
+	// TempLockExpiration is when a temporary lock ends, in unix seconds (0 when none); the user is
+	// temporarily locked while TempLockExpiration > now
+	TempLockExpiration int64 `json:"tempLockExpiration,omitempty"`
 }
 
 type MeTenant struct {
@@ -729,6 +935,21 @@ type AccessKeyResponse struct {
 	Description      string              `json:"description,omitempty"`
 	PermittedIPs     []string            `json:"permittedIps,omitempty"`
 	CustomAttributes map[string]any      `json:"customAttributes,omitempty"`
+	// Resource is set when the access key is bound to a resource
+	Resource *AccessKeyResource `json:"resource,omitempty"`
+}
+
+// AccessKeyResource binds an access key to one resource and a selection of the resource's permission scopes.
+// Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions are only
+// those granted by the selected scopes (capped by the bound user's current permissions for a key with a user).
+type AccessKeyResource struct {
+	// ID of the resource. On update, a new ID moves the key to that resource, and an empty ID keeps the current one.
+	ID string `json:"id,omitempty"`
+	// Names of the resource's permission scopes the key may use.
+	Scopes []string `json:"scopes,omitempty"`
+	// Remove is only used on update: when true, the key's resource is removed, turning it back into a regular
+	// key that can have roles. It cannot be combined with ID or Scopes, and is never sent or returned as JSON.
+	Remove bool `json:"-"`
 }
 
 // Represents a tenant association for a User or an Access Key. The tenant ID is required
@@ -743,6 +964,98 @@ type AssociatedTenant struct {
 type UserResponseAssociatedTenant struct {
 	AssociatedTenant `json:",inline"`
 	Permissions      []string `json:"permissions,omitempty"`
+}
+
+// Represents a family association for a user. The family ID is required to denote which family
+// the user belongs to. Roles is an optional list of the user's roles in this specific family, and
+// FamilyScopedAttributes is an optional map of the user's family-scoped custom attribute values
+// for this family (attribute name -> value).
+type AssociatedFamily struct {
+	FamilyID               string         `json:"familyId"`
+	Roles                  []string       `json:"roleNames,omitempty"`
+	FamilyScopedAttributes map[string]any `json:"familyScopedAttributes,omitempty"`
+}
+
+// UserFamily is a family the user belongs to, as returned on a UserResponse, including the
+// user's roles, effective permissions and family-scoped custom attribute values in that family.
+type UserFamily struct {
+	FamilyID               string         `json:"familyId"`
+	Roles                  []string       `json:"roleNames,omitempty"`
+	Permissions            []string       `json:"permissions,omitempty"`
+	FamilyScopedAttributes map[string]any `json:"familyScopedAttributes,omitempty"`
+}
+
+// Family groups a set of users (e.g. a guardian and their dependents) that can share access
+// and family-scoped custom attributes.
+type Family struct {
+	ID               string         `json:"id"`
+	Name             string         `json:"name"`
+	CustomAttributes map[string]any `json:"customAttributes,omitempty"`
+	Disabled         bool           `json:"disabled,omitempty"`
+	Photo            string         `json:"photo,omitempty"`
+	CreatedTime      int32          `json:"createdTime,omitempty"`
+}
+
+// FamilyRequest is used to create a new family. Name is required.
+type FamilyRequest struct {
+	Name             string         `json:"name"`
+	CustomAttributes map[string]any `json:"customAttributes,omitempty"`
+	Photo            string         `json:"photo,omitempty"`
+	Disabled         bool           `json:"disabled,omitempty"`
+}
+
+// UpdateFamilyRequest is used to partially update an existing family. Every field is optional
+// and only sent (and applied) when non-nil, so unset fields leave the family's current values
+// untouched. CustomAttributes replaces all of the family's custom attributes, it is not merged.
+type UpdateFamilyRequest struct {
+	Name             *string        `json:"name,omitempty"`
+	CustomAttributes map[string]any `json:"customAttributes,omitempty"`
+	Photo            *string        `json:"photo,omitempty"`
+	Disabled         *bool          `json:"disabled,omitempty"`
+}
+
+// Options for searching families. Leaving all options empty returns all families.
+//
+// Page - allows to paginate over the results. Pages start at 0 and must be non-negative.
+// Size - limits the number of returned families (up to 1000). Leave at 0 to return the default amount.
+type FamilySearchOptions struct {
+	IDs              []string
+	Names            []string
+	Text             string
+	CustomAttributes map[string]any
+	Page             int32
+	Size             int32
+}
+
+// FamilyDependentRequest is used to create a dependent (shadow profile) user in a family,
+// i.e. a user with no login credentials of their own.
+//
+// When LoginID is empty it is derived from the name. The email and phone are never used as the
+// login ID since a dependent may share them with their guardian.
+//
+// FamilyScopedAttributes is an optional map of the dependent's family-scoped custom attribute
+// values in this family (attribute name -> value).
+type FamilyDependentRequest struct {
+	User                   `json:",inline"`
+	LoginID                string         `json:"loginId,omitempty"`
+	Picture                string         `json:"picture,omitempty"`
+	CustomAttributes       map[string]any `json:"customAttributes,omitempty"`
+	FamilyScopedAttributes map[string]any `json:"familyScopedAttributes,omitempty"`
+}
+
+// FamilySettings are the project's family account settings.
+type FamilySettings struct {
+	Enabled                    bool  `json:"enabled"`
+	MaxFamilyMembers           int32 `json:"maxFamilyMembers"`
+	AllowMultipleFamiliesUsers bool  `json:"allowMultipleFamiliesUsers"`
+}
+
+// FamilySettingsRequest is used to partially update the project's family account settings.
+// Only the fields that are set (non-nil) are updated. MaxFamilyMembers must be at least 1.
+type FamilySettingsRequest struct {
+	Enabled                    *bool  `json:"enabled,omitempty"`
+	MaxFamilyMembers           *int32 `json:"maxFamilyMembers,omitempty"`
+	AllowMultipleFamiliesUsers *bool  `json:"allowMultipleFamiliesUsers,omitempty"`
 }
 
 // Represents a mapping between a set of groups of users and a role that will be assigned to them.
@@ -770,6 +1083,15 @@ const RoleInheritanceDefault RoleInheritance = ""
 const RoleInheritanceNone RoleInheritance = "none"
 const RoleInheritanceUserOnly RoleInheritance = "userOnly"
 
+// SSOAuthType is the authentication type of an SSO configuration. None means the configuration is
+// disabled: it keeps its stored settings, mappings and domains, and serves no logins until it is
+// set back to Saml or Oidc.
+type SSOAuthType string
+
+const SSOAuthTypeNone SSOAuthType = "none"
+const SSOAuthTypeSaml SSOAuthType = "saml"
+const SSOAuthTypeOidc SSOAuthType = "oidc"
+
 type Tenant struct {
 	ID                      string          `json:"id"`
 	Name                    string          `json:"name"`
@@ -782,6 +1104,7 @@ type Tenant struct {
 	Disabled                bool            `json:"disabled,omitempty"`
 	EnforceSSOExclusions    []string        `json:"enforceSSOExclusions,omitempty"`
 	RoleInheritance         RoleInheritance `json:"roleInheritance,omitempty"`
+	FederatedAppIDs         []string        `json:"federatedAppIds,omitempty"`
 }
 
 type TenantRequest struct {
@@ -793,6 +1116,25 @@ type TenantRequest struct {
 	ParentTenantID          string          `json:"parentId,omitempty"` // applicable only for creation request
 	EnforceSSOExclusions    []string        `json:"enforceSSOExclusions,omitempty"`
 	RoleInheritance         RoleInheritance `json:"roleInheritance,omitempty"`
+	FederatedAppIDs         []string        `json:"federatedAppIds,omitempty"`
+	Strict                  bool            `json:"strict,omitempty"`
+}
+
+// PatchTenantRequest is used to partially update an existing tenant. ID is
+// required; every other field is optional and only sent (and applied) when
+// non-nil, so unset fields leave the tenant's current values untouched.
+type PatchTenantRequest struct {
+	ID                      string           `json:"id"`
+	Name                    *string          `json:"name,omitempty"`
+	SelfProvisioningDomains *[]string        `json:"selfProvisioningDomains,omitempty"`
+	CustomAttributes        map[string]any   `json:"customAttributes,omitempty"`
+	AuthType                *string          `json:"authType,omitempty"` // Deprecated: kept for backward compatibility
+	Disabled                *bool            `json:"disabled,omitempty"`
+	EnforceSSO              *bool            `json:"enforceSSO,omitempty"`
+	EnforceSSOExclusions    *[]string        `json:"enforceSSOExclusions,omitempty"`
+	FederatedAppIDs         *[]string        `json:"federatedAppIds,omitempty"`
+	RoleInheritance         *RoleInheritance `json:"roleInheritance,omitempty"`
+	Strict                  bool             `json:"strict,omitempty"`
 }
 
 type TenantSearchOptions struct {
@@ -818,6 +1160,28 @@ type TenantSettings struct {
 	InactivityTime             int32    `json:"inactivityTime,omitempty"`
 	InactivityTimeUnit         string   `json:"inactivityTimeUnit,omitempty"`
 	JITDisabled                bool     `json:"JITDisabled,omitempty"`
+	// Tenant level SSO Setup Suite settings, inherited by every SSO configuration link of the tenant.
+	// Left untouched by ConfigureSettings when nil
+	SSOSetupSuiteSettings *SSOSetupSuiteSettings `json:"ssoSetupSuiteSettings,omitempty"`
+}
+
+type SSOSetupSuiteSettings struct {
+	Enabled bool   `json:"enabled,omitempty"`
+	StyleID string `json:"styleId,omitempty"`
+	// Features hidden from the SSO Setup Suite. Left untouched by ConfigureSettings when nil
+	DisabledFeatures *SSOSetupSuiteDisabledFeatures `json:"disabledFeatures,omitempty"`
+}
+
+type SSOSetupSuiteDisabledFeatures struct {
+	SAML         bool `json:"saml,omitempty"`
+	OIDC         bool `json:"oidc,omitempty"`
+	SCIM         bool `json:"scim,omitempty"`
+	SSODomains   bool `json:"ssoDomains,omitempty"`
+	GroupMapping bool `json:"groupMapping,omitempty"`
+	RoleMapping  bool `json:"roleMapping,omitempty"`
+	FGAMapping   bool `json:"fgaMapping,omitempty"`
+	SSO          bool `json:"sso,omitempty"`
+	Audit        bool `json:"audit,omitempty"`
 }
 
 type SAMLIDPAttributeMappingInfo struct {
@@ -864,6 +1228,15 @@ type SSOApplicationSAMLSettings struct {
 	// SP-initiated flows use the algorithm from the SP's SAML request. Use "sha256" for SHA-256;
 	// leave empty for the default (SHA-1).
 	DefaultSignatureAlgorithm string `json:"defaultSignatureAlgorithm"`
+	// SAML Single Logout (SLO) settings, see SAMLApplicationRequest
+	SingleLogoutEnabled     bool   `json:"singleLogoutEnabled"`
+	SPSingleLogoutURL       string `json:"spSingleLogoutUrl"`
+	SPSingleLogoutBinding   string `json:"spSingleLogoutBinding"`
+	SingleLogoutPropagation string `json:"singleLogoutPropagation"`
+	SingleLogoutScope       string `json:"singleLogoutScope"`
+	// NotifyOnForceLogout is whether a force logout of the user notifies this application, see
+	// SAMLApplicationRequest
+	NotifyOnForceLogout bool `json:"notifyOnForceLogout"`
 }
 
 type SSOApplicationOIDCSettings struct {
@@ -889,6 +1262,14 @@ type SSOApplicationOIDCSettings struct {
 	// DefaultAudience controls the default aud of issued tokens for modern apps (non-empty ClientType):
 	// "projectId", "clientId", or "" (both). Legacy apps always use the project ID; empty preserves it.
 	DefaultAudience string `json:"defaultAudience,omitempty"`
+	// LogoutPropagation is how far a logout at the application's end-session endpoint reaches: "none"
+	// (the default, empty) only ends the user's sessions, "allApps" also logs the user out of their other
+	// applications.
+	LogoutPropagation string `json:"logoutPropagation,omitempty"`
+	// NotifyOnForceLogout is whether a force logout of the user (the Console's, or the management API's
+	// logout of all of a user's devices) notifies this application: with a BackChannelLogoutURL, it is
+	// sent a logout token. Off by default.
+	NotifyOnForceLogout bool `json:"notifyOnForceLogout,omitempty"`
 }
 
 type SSOApplication struct {
@@ -923,6 +1304,19 @@ type SSOApplicationCustomAttributeOption struct {
 	Value string `json:"value,omitempty"`
 }
 
+// ClientSecretMeta describes a single client secret of an SSO or third party (inbound)
+// application, without the secret value itself. Name is a human-readable UI label used to
+// identify the secret; the actual authentication credential is the cleartext returned only
+// when the secret is added or revealed. Status is one of "active", "disabled" or "expired".
+// ExpireTime and CreatedTime are epoch seconds; an ExpireTime of 0 means the secret never expires.
+type ClientSecretMeta struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Status      string `json:"status"`
+	ExpireTime  int32  `json:"expireTime"`
+	CreatedTime int32  `json:"createdTime"`
+}
+
 type OIDCApplicationRequest struct {
 	ID                   string             `json:"id"`
 	Name                 string             `json:"name"`
@@ -939,7 +1333,7 @@ type OIDCApplicationRequest struct {
 	// the client_secret is generated server-side (fetch/rotate it via the application secret methods).
 	ClientID                  string   `json:"clientId,omitempty"`
 	ClientSecret              string   `json:"clientSecret,omitempty"`
-	ClientType                string   `json:"clientType,omitempty"`
+	ClientType                string   `json:"clientType,omitempty"` // "confidential" or "public"; if empty on create, the account's default applies (the created app's ClientType shows which)
 	ApprovedRedirectURLs      []string `json:"approvedRedirectUrls,omitempty"`
 	AuthorizationCodeDisabled bool     `json:"authorizationCodeDisabled,omitempty"`
 	ClientCredentialsDisabled bool     `json:"clientCredentialsDisabled,omitempty"`
@@ -951,6 +1345,14 @@ type OIDCApplicationRequest struct {
 	// DefaultAudience controls the default aud of issued tokens for modern apps (non-empty ClientType):
 	// "projectId", "clientId", or "" (both). Legacy apps always use the project ID; empty preserves it.
 	DefaultAudience string `json:"defaultAudience,omitempty"`
+	// LogoutPropagation is how far a logout at the application's end-session endpoint reaches: "none"
+	// (the default, empty) only ends the user's sessions, "allApps" also logs the user out of their other
+	// applications. It's always sent, so an update without it sets it back to "none".
+	LogoutPropagation string `json:"logoutPropagation"`
+	// NotifyOnForceLogout is whether a force logout of the user (the Console's, or the management API's
+	// logout of all of a user's devices) notifies this application: with a BackChannelLogoutURL, it is
+	// sent a logout token. Off by default, and always sent, so an update without it turns it off.
+	NotifyOnForceLogout bool `json:"notifyOnForceLogout"`
 	// CustomAttributes holds this app's per-app custom attribute values, keyed by attribute name.
 	CustomAttributes map[string]any `json:"customAttributes,omitempty"`
 }
@@ -981,6 +1383,42 @@ type SAMLApplicationRequest struct {
 	DefaultSignatureAlgorithm string `json:"defaultSignatureAlgorithm"`
 	// CustomAttributes holds this app's per-app custom attribute values, keyed by attribute name.
 	CustomAttributes map[string]any `json:"customAttributes,omitempty"`
+
+	// SAML Single Logout (SLO).
+	//
+	// SingleLogoutEnabled turns SLO on. The service provider can then log the user out with a signed
+	// LogoutRequest, and it is sent a LogoutRequest, naming the user by the application's NameID, when a
+	// logout reaches the user's applications (the user's own logout of all devices, a force logout when
+	// the application's NotifyOnForceLogout is on, or another application's logout that propagates). That
+	// includes every SLO application the user can sign in to, not only ones the user used. A logout without
+	// a browser (the user's own logout of all devices, a force logout) reaches only applications with the
+	// "soap" binding. Off by default, and always sent: update replaces the whole application, so an update
+	// without it turns single logout off.
+	SingleLogoutEnabled bool `json:"singleLogoutEnabled"`
+	// SPSingleLogoutURL is the service provider's SingleLogoutService URL. Required when SLO is on and the
+	// application is not configured by metadata URL; empty takes it from the service provider's metadata.
+	SPSingleLogoutURL string `json:"spSingleLogoutUrl"`
+	// SPSingleLogoutBinding is the binding of SPSingleLogoutURL: "redirect", "post" or "soap" (server to
+	// server, requires an https URL). Empty is the default: with an SP Single Logout URL, HTTP-Redirect;
+	// without one, from the service provider's metadata (SOAP when it offers an https SOAP endpoint, else
+	// HTTP-Redirect, else HTTP-POST). Without a URL, an explicit binding takes the metadata endpoint with
+	// that binding.
+	SPSingleLogoutBinding string `json:"spSingleLogoutBinding"`
+	// SingleLogoutPropagation is what a logout started by the service provider reaches: "none" (the
+	// default) none of the user's other applications, "allApps" also logs the user out of their other
+	// applications (OIDC applications only when every session of the user ended).
+	SingleLogoutPropagation string `json:"singleLogoutPropagation"`
+	// SingleLogoutScope is which sessions a logout started by the service provider ends: "session" (the
+	// default) the sessions the LogoutRequest's SessionIndex values name, "allSessions" every session of the
+	// user. With "session", a LogoutRequest with no SessionIndex, or with one Descope didn't issue, ends the
+	// browser's Descope session when the browser has one for the user, else every session of the user its
+	// NameID names, and one with several SessionIndex values that aren't all Descope's ends every session of
+	// the user. A visit to the logout URL without a LogoutRequest always ends every session of the user.
+	SingleLogoutScope string `json:"singleLogoutScope"`
+	// NotifyOnForceLogout is whether a force logout of the user (the Console's, or the management API's
+	// logout of all of a user's devices) notifies this application: with SLO over the "soap" binding, it
+	// is sent a LogoutRequest. Off by default, and always sent, so an update without it turns it off.
+	NotifyOnForceLogout bool `json:"notifyOnForceLogout"`
 }
 
 type WSFedApplicationRequest struct {
@@ -1138,6 +1576,14 @@ type UserSearchOptions struct {
 	TenantRoleIDs     map[string]*RoleList
 	TenantRoleNames   map[string]*RoleList
 	IncludeSubTenants bool
+	FamilyIDs         []string // only return users that are members of at least one of these families
+	Dependent         *bool    // when set, filter by whether the user is a family dependent
+	// LockReasons returns users disabled by brute-force protection with one of these lock reasons:
+	// password, totp, recovery_codes, security_questions
+	LockReasons []string
+	// TempLockReasons returns users currently temporarily locked (tempLockExpiration > now) with one of
+	// these lock reasons: password, recovery_codes, security_questions (TOTP has no temporary lock)
+	TempLockReasons []string
 }
 
 type UserSearchSort struct {
@@ -1181,6 +1627,10 @@ type Group struct {
 	Members []GroupMember `json:"members,omitempty"`
 	// Source is the origin of the group: "scim" or "jit" (SSO SAML/OIDC assertion groups).
 	Source string `json:"source,omitempty"`
+	// SSOID is the SSO configuration the group came from (the ssoId bound to the SCIM token that
+	// created it, or the SSO configuration used at the JIT login that persisted it). Groups from
+	// the tenant's default SSO configuration report the reserved id "default_ssoid".
+	SSOID string `json:"ssoId,omitempty"`
 }
 
 type FlowList struct {
@@ -1345,6 +1795,35 @@ type ImportSnapshotRequest struct {
 	Excludes []SnapshotExclude `json:"excludes,omitempty"`
 }
 
+type ImportSnapshotAsyncResponse struct {
+	ImportID string `json:"importId"`
+}
+
+type ImportSnapshotStatus string
+
+const (
+	ImportSnapshotStatusRunning   ImportSnapshotStatus = "running"
+	ImportSnapshotStatusCompleted ImportSnapshotStatus = "completed"
+	ImportSnapshotStatusFailed    ImportSnapshotStatus = "failed"
+)
+
+type ImportSnapshotProcess struct {
+	Status ImportSnapshotStatus  `json:"status"`
+	Error  string                `json:"error,omitempty"`
+	Steps  []*ImportSnapshotStep `json:"steps,omitempty"`
+}
+
+type ImportSnapshotStep struct {
+	Name     string                       `json:"name"`
+	Status   ImportSnapshotStatus         `json:"status"`
+	Failures []*ImportSnapshotStepFailure `json:"failures,omitempty"`
+}
+
+type ImportSnapshotStepFailure struct {
+	Item  string `json:"item,omitempty"`
+	Error string `json:"error"`
+}
+
 type ValidateSnapshotRequest struct {
 	// All project settings and configurations represented as JSON files
 	Files map[string]any `json:"files"`
@@ -1400,6 +1879,21 @@ type CloneProjectResponse struct {
 	Tags        []string `json:"tags"`
 }
 
+type SignKey struct {
+	KeyID       string `json:"keyId"`
+	Algorithm   string `json:"algorithm"`
+	CreatedTime int32  `json:"createdTime"`
+	Signing     bool   `json:"signing,omitempty"`
+	PQSigning   bool   `json:"pqSigning,omitempty"`
+	Purpose     bool   `json:"purpose,omitempty"`
+	Revocable   bool   `json:"revocable,omitempty"`
+}
+
+type RotateSignKeyRequest struct {
+	Algorithm      string `json:"algorithm,omitempty"`
+	RevokeExisting bool   `json:"revokeExisting,omitempty"`
+}
+
 type DeliveryMethod string
 
 type OAuthProvider string
@@ -1444,6 +1938,7 @@ const (
 	EnvironmentVariableManagementKey     = "DESCOPE_MANAGEMENT_KEY"
 	EnvironmentVariableAuthManagementKey = "DESCOPE_AUTH_MANAGEMENT_KEY" // gitleaks:allow
 	EnvironmentVariableBaseURL           = "DESCOPE_BASE_URL"
+	EnvironmentVariableJWTEncryptionKeys = "DESCOPE_JWT_ENCRYPTION_KEYS" // gitleaks:allow
 )
 
 type AccessType string
@@ -1482,6 +1977,8 @@ type OutboundApp struct {
 	Pkce                   bool         `json:"pkce,omitempty"`
 	AccessType             AccessType   `json:"accessType,omitempty"`
 	Prompt                 []PromptType `json:"prompt,omitempty"`
+	UseDcr                 bool         `json:"useDcr,omitempty"`
+	DcrURL                 string       `json:"dcrUrl,omitempty"`
 }
 
 type CreateOutboundAppRequest struct {
@@ -1657,6 +2154,128 @@ type JWTBearerSettings struct {
 	Issuers map[string]*IssuerSettings `json:"issuers,omitempty"`
 }
 
+// XAAIssuerSettings is a trusted issuer for Cross-App Access (XAA / ID-JAG), extending the base issuer
+// config with per-issuer JIT provisioning (parity with the SSO login JIT).
+type XAAIssuerSettings struct {
+	JWKsURI             string `json:"jwksUri,omitempty"`
+	SignAlgorithm       string `json:"signAlgorithm,omitempty"`
+	UserInfoURI         string `json:"userInfoUri,omitempty"`
+	ExternalIDFieldName string `json:"externalIdFieldName,omitempty"`
+	// Cross-App Access JIT provisioning, per trusted issuer (parity with the SSO login JIT).
+	// JITDisabled signs in only, without creating users. AttributeMapping maps assertion claims to user
+	// fields. Group-to-role mapping reuses the tenant's shared SSO group mapping.
+	JITDisabled      bool              `json:"jitDisabled,omitempty"`
+	AttributeMapping *AttributeMapping `json:"attributeMapping,omitempty"`
+}
+
+// XAAJWTBearerSettings holds the trusted issuers and jwt-bearer grant configuration for a single SSO
+// configuration's Cross-App Access (XAA / ID-JAG) trust settings.
+type XAAJWTBearerSettings struct {
+	Issuers map[string]*XAAIssuerSettings `json:"issuers,omitempty"`
+	// JWTBearerGrantType* select which values are used when minting a jwt-bearer grant
+	// (ID-JAG / Cross-App Access). Empty means the default is used.
+	JWTBearerGrantTypeAudienceToUse     string `json:"jwtBearerGrantTypeAudienceToUse,omitempty"`
+	JWTBearerGrantTypeScopeToUse        string `json:"jwtBearerGrantTypeScopeToUse,omitempty"`
+	JWTBearerGrantTypeCustomClaimsToUse string `json:"jwtBearerGrantTypeCustomClaimsToUse,omitempty"`
+}
+
+// SSOXAASettings is the write payload for a single SSO configuration's Cross-App Access (XAA / ID-JAG)
+// trust settings. Settings holds the trusted issuers (keyed by issuer URL) and jwt-bearer grant
+// configuration; the remaining fields are the config-level shared group/role mapping, which is shared
+// across SAML / OIDC / SCIM / XAA for the sso_id (NOT a per-issuer mapping). Role references are by name
+// and resolved to role ids server-side.
+type SSOXAASettings struct {
+	// Enabled toggles Cross-App Access (ID-JAG) for this SSO configuration.
+	Enabled bool `json:"enabled,omitempty"`
+	// Settings holds the trusted issuers and jwt-bearer grant configuration.
+	Settings *XAAJWTBearerSettings `json:"settings,omitempty"`
+	// RoleMappings maps IdP groups to Descope roles by role name.
+	RoleMappings         []*RoleMapping              `json:"roleMappings,omitempty"`
+	DefaultSSORoles      []string                    `json:"defaultSSORoles,omitempty"`
+	FgaMappings          map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations  []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies; on configure nil keeps the stored relations, an empty non-nil slice clears them
+	GroupsPriority       []string                    `json:"groupsPriority,omitempty"`      // list of group names in priority order (first = highest priority)
+	GroupPriorityEnabled bool                        `json:"groupPriorityEnabled,omitempty"`
+	AllowOverrideRoles   bool                        `json:"allowOverrideRoles,omitempty"`
+	ProviderID           string                      `json:"providerID,omitempty"` // selected IdP provider template id (display metadata; mirrors SSOSAMLSettings providerID)
+
+	// AuthenticationOnly classifies the configuration as verifying identity only: a login through it
+	// does not create, update or sign in a user, and returns the IdP response instead of a session.
+	// Setting it through any one protocol classifies the whole configuration, so this field, the SAML
+	// one and the OIDC one all reach the same place.
+	//
+	// It is a pointer because, unlike the rest of this object, the server treats it as optional rather
+	// than as part of the full replacement: nil is not sent and leaves whatever is stored, so an
+	// ordinary settings save cannot clear a classification by omission. False clears it.
+	//
+	// A Cross-App Access token exchange through a classified configuration is refused: its output is
+	// an access token bound to a user, so there is no user-less form of it to fall back to.
+	AuthenticationOnly *bool `json:"authenticationOnly,omitempty"`
+}
+
+// SSOXAASettingsResponse is the load-shape of a single SSO configuration's XAA (ID-JAG) settings.
+// GroupsMapping returns role references by id and name (mirrors SSOSAMLSettingsResponse.GroupsMapping).
+type SSOXAASettingsResponse struct {
+	SSOID                string                      `json:"ssoId,omitempty"`
+	Enabled              bool                        `json:"enabled,omitempty"`
+	Settings             *XAAJWTBearerSettings       `json:"settings,omitempty"`
+	GroupsMapping        []*GroupsMapping            `json:"groupsMapping,omitempty"`
+	DefaultSSORoles      []string                    `json:"defaultSSORoles,omitempty"`
+	FgaMappings          map[string]*FGAGroupMapping `json:"fgaMappings,omitempty"`
+	DefaultFgaRelations  []*FGAGroupMappingRelation  `json:"defaultFgaRelations,omitempty"` // granted on login when no FGA group mapping applies
+	GroupsPriority       []string                    `json:"groupsPriority,omitempty"`
+	GroupPriorityEnabled bool                        `json:"groupPriorityEnabled,omitempty"`
+	AllowOverrideRoles   bool                        `json:"allowOverrideRoles,omitempty"`
+	ProviderID           string                      `json:"providerID,omitempty"` // selected IdP provider template id (display metadata; mirrors SSOSAMLSettings providerID)
+	// Audience is read-only: the project-level audience a requesting application must present in its
+	// ID-JAG token. It carries no tenant segment - it equals the issuer the project publishes - so the
+	// identity provider must send the tenant id in the token's aud_tenant claim.
+	Audience string `json:"audience,omitempty"`
+}
+
+type SSOXAAAllSettingsResponse struct {
+	XAASettings []*SSOXAASettingsResponse `json:"XAASettings,omitempty"`
+}
+
+// ThirdPartyApplicationSessionSettings overrides the project's token lifetimes for a single third party application.
+//
+// Enabled - when false the project-level session settings apply and the other fields are ignored.
+// Expiration units are one of: "seconds", "minutes", "hours", "days", "weeks".
+// UserTemplateID / KeyTemplateID - JWT templates used for tokens issued to users / access keys through the application.
+// EnableInactivity, InactivityTime and InactivityTimeUnit - reject a refresh after the client stays unused for this long.
+// They apply only when Enabled is true; nil leaves them unset.
+type ThirdPartyApplicationSessionSettings struct {
+	Enabled                       bool    `json:"enabled,omitempty"`
+	RefreshTokenExpiration        int32   `json:"refreshTokenExpiration,omitempty"`
+	RefreshTokenExpirationUnit    string  `json:"refreshTokenExpirationUnit,omitempty"`
+	SessionTokenExpiration        int32   `json:"sessionTokenExpiration,omitempty"`
+	SessionTokenExpirationUnit    string  `json:"sessionTokenExpirationUnit,omitempty"`
+	KeySessionTokenExpiration     int32   `json:"keySessionTokenExpiration,omitempty"`
+	KeySessionTokenExpirationUnit string  `json:"keySessionTokenExpirationUnit,omitempty"`
+	UserTemplateID                string  `json:"userTemplateId,omitempty"`
+	KeyTemplateID                 string  `json:"keyTemplateId,omitempty"`
+	EnableInactivity              *bool   `json:"enableInactivity,omitempty"`
+	InactivityTime                *int32  `json:"inactivityTime,omitempty"`
+	InactivityTimeUnit            *string `json:"inactivityTimeUnit,omitempty"`
+}
+
+// ThirdPartyApplicationTokenHookSettings runs a management flow before the token endpoint issues an access token for
+// a third party application, to add or remove claims or reject the request. Available only when the inbound app
+// token hook is enabled for the project.
+//
+// FlowID - the management flow to run. An empty FlowID removes the hook.
+// Grants - the grants that run the hook: "client_credentials", "token_exchange", "jwt_bearer", "refresh_token".
+// At least one is required when FlowID is set.
+// TimeoutMs - how long the token request waits for the flow, in milliseconds. 0 uses the default (2000), max 5000.
+// FailOpen - when true, a flow that fails or times out issues the token without the hook's changes. When false (the
+// default) the token request fails.
+type ThirdPartyApplicationTokenHookSettings struct {
+	FlowID    string   `json:"flowId,omitempty"`
+	Grants    []string `json:"grants,omitempty"`
+	TimeoutMs int32    `json:"timeoutMs,omitempty"`
+	FailOpen  bool     `json:"failOpen,omitempty"`
+}
+
 type ThirdPartyApplication struct {
 	ID                   string                                    `json:"id"`
 	Name                 string                                    `json:"name"`
@@ -1673,6 +2292,20 @@ type ThirdPartyApplication struct {
 	ForcePkce bool `json:"forcePkce,omitempty"`
 	// DefaultAudience controls the default aud of issued tokens: "projectId", "clientId", or "" (both).
 	DefaultAudience string `json:"defaultAudience,omitempty"`
+	// ClientType is the client authentication model: "confidential", "public", or "" for a legacy app.
+	ClientType string `json:"clientType,omitempty"`
+	// ForceDpop reports whether a valid DPoP proof is required at the token endpoint.
+	ForceDpop bool `json:"forceDpop,omitempty"`
+	// Agentic reports whether the application is a client in the Agentic Identity Hub.
+	Agentic bool `json:"agentic,omitempty"`
+	// SessionSettings is the application's token lifetime override; nil or Enabled false means the project settings apply.
+	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
+	// TokenHookSettings is the management flow that runs before an access token is issued for the application; nil
+	// means no hook.
+	TokenHookSettings *ThirdPartyApplicationTokenHookSettings `json:"tokenHookSettings,omitempty"`
+	// CreatedBy is the application's owner as the console shows it: the display name of the user who created it or
+	// was later set as its owner (their name, or else their email, login ID or user ID).
+	CreatedBy string `json:"createdBy,omitempty"`
 }
 
 type ThirdPartyApplicationRequest struct {
@@ -1690,15 +2323,73 @@ type ThirdPartyApplicationRequest struct {
 	ForcePkce bool `json:"forcePkce,omitempty"`
 	// DefaultAudience controls the default aud of issued tokens: "projectId", "clientId", or "" (both).
 	DefaultAudience string `json:"defaultAudience,omitempty"`
+	// ClientType sets the client authentication model: "confidential" or "public". If empty on create, the
+	// account's default applies (the created app's ClientType shows which). Update replaces the whole app, so
+	// pass the current type on update.
+	ClientType string `json:"clientType,omitempty"`
+	// ForceDpop requires a valid DPoP proof at the token endpoint. Only a "confidential" or "public" ClientType may require it.
+	ForceDpop bool `json:"forceDpop,omitempty"`
+	// Agentic makes the application a client in the Agentic Identity Hub, the same as creating it there. On update,
+	// false leaves the stored value; use PatchApplication to turn it off.
+	Agentic bool `json:"agentic,omitempty"`
+	// SessionSettings overrides the project's token lifetimes for this application. Update replaces the whole app,
+	// so pass the current settings on update.
+	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
+	// TokenHookSettings runs a management flow before an access token is issued for the application. On update, nil
+	// leaves the stored hook; send it with an empty FlowID to remove the hook.
+	TokenHookSettings *ThirdPartyApplicationTokenHookSettings `json:"tokenHookSettings,omitempty"`
+	// CreatedBy sets the project user who owns the application (the console's Owner), given as a user ID or a login
+	// ID; the application stores that user's display name. Setting it needs a management key with the users read
+	// role. On create it defaults to the caller. On update, empty leaves the stored value; use PatchApplication to
+	// clear it.
+	CreatedBy string `json:"createdBy,omitempty"`
+}
+
+type PatchThirdPartyApplicationRequest struct {
+	// ID identifies the application to patch. Required.
+	ID                   string                                     `json:"id"`
+	Name                 *string                                    `json:"name,omitempty"`
+	Description          *string                                    `json:"description,omitempty"`
+	Logo                 *string                                    `json:"logo,omitempty"`
+	LoginPageURL         *string                                    `json:"loginPageUrl,omitempty"`
+	ApprovedCallbackUrls *[]string                                  `json:"approvedCallbackUrls,omitempty"`
+	PermissionsScopes    *[]*ThirdPartyApplicationScope             `json:"permissionsScopes,omitempty"`
+	ScopeClaimMapping    *[]*ThirdPartyApplicationScopeClaimMapping `json:"scopeClaimMapping,omitempty"`
+	JWTBearerSettings    *JWTBearerSettings                         `json:"jwtBearerSettings,omitempty"`
+	CustomAttributes     map[string]any                             `json:"customAttributes,omitempty"`
+	// ForcePkce requires PKCE on the authorization-code flow in addition to client authentication.
+	ForcePkce *bool `json:"forcePkce,omitempty"`
+	// DefaultAudience controls the default aud of issued tokens: "projectId", "clientId", or "" (both).
+	DefaultAudience *string `json:"defaultAudience,omitempty"`
+	// ClientType sets the client authentication model: "confidential" or "public".
+	ClientType *string `json:"clientType,omitempty"`
+	// ForceDpop requires a valid DPoP proof at the token endpoint. Only a "confidential" or "public" ClientType may require it.
+	ForceDpop *bool `json:"forceDpop,omitempty"`
+	// Agentic makes the application a client in the Agentic Identity Hub (true) or removes it from there (false).
+	Agentic *bool `json:"agentic,omitempty"`
+	// SessionSettings, when set, replaces the application's session settings as a whole.
+	SessionSettings *ThirdPartyApplicationSessionSettings `json:"sessionSettings,omitempty"`
+	// TokenHookSettings, when set, replaces the application's token hook as a whole; an empty FlowID removes the
+	// hook. nil leaves it untouched.
+	TokenHookSettings *ThirdPartyApplicationTokenHookSettings `json:"tokenHookSettings,omitempty"`
+	// CreatedBy sets the project user who owns the application (the console's Owner), given as a user ID or a login
+	// ID; the application stores that user's display name. Setting it needs a management key with the users read
+	// role. An empty string clears it.
+	CreatedBy *string `json:"createdBy,omitempty"`
 }
 
 // Options for loading third party applications
 //
 // Page - allows to paginate over the results. Pages start at 0 and must be non-negative.
 // Limit - limits the number of returned applications. Leave at 0 to return the default amount.
+// CreatedBy - returns only the applications whose CreatedBy matches this display name, ignoring case. Leave empty
+// for every owner.
+// Agentic - when set, returns only Agentic Identity Hub clients (true) or only applications that are not (false).
 type ThirdPartyApplicationSearchOptions struct {
-	Page  int32 `json:"page"`
-	Limit int32 `json:"limit"`
+	Page      int32  `json:"page"`
+	Limit     int32  `json:"limit"`
+	CreatedBy string `json:"createdBy,omitempty"`
+	Agentic   *bool  `json:"agentic,omitempty"`
 }
 
 type ThirdPartyApplicationConsent struct {
@@ -1720,6 +2411,22 @@ type ThirdPartyApplicationConsent struct {
 	ExpireTime int32 `json:"expireTime,omitempty"`
 	// The consent modified time in milliseconds since epoch
 	ModifiedTime int32 `json:"modifiedTime,omitempty"`
+}
+
+// Options for creating a third party application consent on behalf of a user.
+//
+// AppID - the third party application id the consent is granted to (required).
+// UserID - the id of the user who granted the consent (required).
+// Scopes - the consented scopes. Each scope must be defined by the application, and the application's
+// mandatory scopes must be included (all of its scopes when it does not allow partial scopes).
+// TenantID - optional tenant id the consent is bound to. The user must be a member of this tenant.
+// ExpireTime - optional consent expiration in seconds since epoch. Leave at 0 for a consent that never expires.
+type ThirdPartyApplicationConsentCreateRequest struct {
+	AppID      string   `json:"appId"`
+	UserID     string   `json:"userId"`
+	Scopes     []string `json:"scopes"`
+	TenantID   string   `json:"tenantId"`
+	ExpireTime int32    `json:"expireTime"`
 }
 
 // Options for deleting third party application consents. At least one of ConsentIDs, AppID or UserIDs must be provided.
@@ -1953,6 +2660,12 @@ type ListTextsRequest struct {
 type ListCheckTextRequest struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+}
+
+type ListCheckTextsRequest struct {
+	ID       string   `json:"id"`
+	Texts    []string `json:"texts"`
+	MatchAll bool     `json:"matchAll"`
 }
 
 // JWTTemplate is a JWT template definition in a project.

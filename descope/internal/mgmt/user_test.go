@@ -2,6 +2,7 @@ package mgmt
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -1004,7 +1005,11 @@ func TestUserImportError(t *testing.T) {
 func TestUserLoadSuccess(t *testing.T) {
 	response := map[string]any{
 		"user": map[string]any{
-			"email": "a@b.c",
+			"email":        "a@b.c",
+			"oidc":         true,
+			"scimTenantId": "T1",
+			"samlTenantId": "T2",
+			"oidcTenantId": "T3",
 		}}
 	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
@@ -1015,6 +1020,10 @@ func TestUserLoadSuccess(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	require.Equal(t, "a@b.c", res.Email)
+	assert.Equal(t, "T1", res.SCIMTenantID)
+	assert.Equal(t, "T2", res.SAMLTenantID)
+	assert.Equal(t, "T3", res.OIDCTenantID)
+	assert.True(t, res.OIDC)
 }
 
 func TestUsersLoad(t *testing.T) {
@@ -1127,10 +1136,183 @@ func TestUserLogoutUserByLoginIdErr(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestUserLogoutSessionsCreatedBetweenSuccess(t *testing.T) {
+	before := time.Date(2026, 11, 4, 12, 0, 0, 0, time.FixedZone("x", 2*60*60))
+	after := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	response := map[string]any{
+		"id":           "r1",
+		"after":        "2026-11-01T00:00:00Z",
+		"before":       "2026-11-04T10:00:00Z",
+		"sessionTypes": []string{"web"},
+	}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.True(t, strings.HasSuffix(r.URL.Path, "/v1/mgmt/user/logout/sessions"))
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, "2026-11-04T10:00:00Z", req["sessionsCreatedBefore"])
+		assert.EqualValues(t, "2026-11-01T00:00:00Z", req["sessionsCreatedAfter"])
+		assert.EqualValues(t, []any{"web"}, req["sessionTypes"])
+	}, response))
+	res, err := m.User().LogoutSessionsCreatedBetween(context.Background(), &before, &after, "web")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "r1", res.ID)
+	assert.True(t, after.Equal(res.After))
+	assert.True(t, before.Equal(res.Before))
+	assert.Equal(t, []string{"web"}, res.SessionTypes)
+}
+
+func TestUserLogoutSessionsCreatedBetweenOpenEndedSuccess(t *testing.T) {
+	before := time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
+	response := map[string]any{
+		"id":     "r1",
+		"after":  "1970-01-01T00:00:00Z",
+		"before": "2026-11-04T10:00:00Z",
+	}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, "2026-11-04T10:00:00Z", req["sessionsCreatedBefore"])
+		assert.NotContains(t, req, "sessionsCreatedAfter")
+		assert.NotContains(t, req, "sessionTypes")
+	}, response))
+	res, err := m.User().LogoutSessionsCreatedBetween(context.Background(), &before, nil)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "r1", res.ID)
+	assert.True(t, time.Unix(0, 0).Equal(res.After))
+	assert.True(t, before.Equal(res.Before))
+	assert.Empty(t, res.SessionTypes)
+}
+
+func TestUserLogoutSessionsCreatedBetweenErr(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(_ *http.Request) {
+		assert.Fail(t, "shouldn't get here")
+	}, nil))
+	res, err := m.User().LogoutSessionsCreatedBetween(context.Background(), nil, nil)
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	require.Nil(t, res)
+}
+
+func TestUserLogoutSessionsCreatedBetweenBeforeOmittedSuccess(t *testing.T) {
+	after := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	response := map[string]any{
+		"id":     "r1",
+		"after":  "2026-11-01T00:00:00Z",
+		"before": "2026-11-04T10:00:00Z",
+	}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.NotContains(t, req, "sessionsCreatedBefore")
+		assert.EqualValues(t, "2026-11-01T00:00:00Z", req["sessionsCreatedAfter"])
+	}, response))
+	res, err := m.User().LogoutSessionsCreatedBetween(context.Background(), nil, &after)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "r1", res.ID)
+	assert.True(t, after.Equal(res.After))
+	assert.True(t, time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC).Equal(res.Before))
+}
+
+func TestUserLogoutSessionsCreatedBetweenBadTime(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(nil, map[string]any{"id": "r1", "before": "not-a-time"}))
+	now := time.Now()
+	res, err := m.User().LogoutSessionsCreatedBetween(context.Background(), &now, nil)
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserLogoutSessionsCreatedBetweenServerErr(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	now := time.Now()
+	res, err := m.User().LogoutSessionsCreatedBetween(context.Background(), &now, nil)
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserListLogoutSessionRangesSuccess(t *testing.T) {
+	response := map[string]any{
+		"ranges": []map[string]any{
+			{"id": "r1", "after": "1970-01-01T00:00:00Z", "before": "2026-11-04T10:00:00Z"},
+			{"id": "r2", "after": "2026-11-01T00:00:00Z", "before": "2026-11-02T00:00:00Z", "sessionTypes": []string{"web", "mobile"}},
+		},
+	}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.True(t, strings.HasSuffix(r.URL.Path, "/v1/mgmt/user/logout/sessions/list"))
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.Empty(t, req)
+	}, response))
+	res, err := m.User().ListLogoutSessionRanges(context.Background())
+	require.NoError(t, err)
+	require.Len(t, res, 2)
+	assert.Equal(t, "r1", res[0].ID)
+	assert.True(t, time.Unix(0, 0).Equal(res[0].After))
+	assert.True(t, time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC).Equal(res[0].Before))
+	assert.Empty(t, res[0].SessionTypes)
+	assert.Equal(t, "r2", res[1].ID)
+	assert.True(t, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC).Equal(res[1].After))
+	assert.True(t, time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC).Equal(res[1].Before))
+	assert.Equal(t, []string{"web", "mobile"}, res[1].SessionTypes)
+}
+
+func TestUserListLogoutSessionRangesBadTime(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(nil, map[string]any{"ranges": []map[string]any{{"id": "r1", "after": "bad"}}}))
+	res, err := m.User().ListLogoutSessionRanges(context.Background())
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserListLogoutSessionRangesErr(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := m.User().ListLogoutSessionRanges(context.Background())
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserDeleteLogoutSessionRangeSuccess(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.True(t, strings.HasSuffix(r.URL.Path, "/v1/mgmt/user/logout/sessions/delete"))
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, "r1", req["id"])
+	}))
+	err := m.User().DeleteLogoutSessionRange(context.Background(), "r1")
+	require.NoError(t, err)
+}
+
+func TestUserDeleteLogoutSessionRangeNotFound(t *testing.T) {
+	m := newTestMgmt(nil, func(_ *http.Request) (*http.Response, error) {
+		body := `{"errorCode":"E123456","errorDescription":"Not found"}`
+		return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	err := m.User().DeleteLogoutSessionRange(context.Background(), "unknown")
+	require.Error(t, err)
+	assert.True(t, descope.IsNotFoundError(err))
+}
+
+func TestUserDeleteLogoutSessionRangeErr(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(_ *http.Request) {
+		assert.Fail(t, "shouldn't get here")
+	}, nil))
+	err := m.User().DeleteLogoutSessionRange(context.Background(), "")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+}
+
 func TestSearchAllUsersSuccess(t *testing.T) {
 	response := map[string]any{
 		"users": []map[string]any{{
-			"email": "a@b.c",
+			"email":              "a@b.c",
+			"lockReason":         "password",
+			"tempLockExpiration": 1791105360,
+			"oidc":               true,
+			"scimTenantId":       "T1",
+			"samlTenantId":       "T2",
+			"oidcTenantId":       "T3",
 		}},
 		"total": 85,
 	}
@@ -1154,6 +1336,8 @@ func TestSearchAllUsersSuccess(t *testing.T) {
 		require.EqualValues(t, []any([]any{map[string]any{"desc": true, "field": "nono"}, map[string]any{"desc": false, "field": "lolo"}}), req["sort"])
 		require.EqualValues(t, map[string]any{"tenant1": map[string]any{"values": []any{"id1", "id2"}}}, req["tenantRoleIds"])
 		require.EqualValues(t, map[string]any{"tenant2": map[string]any{"values": []any{"name1", "name2"}}}, req["tenantRoleNames"])
+		require.EqualValues(t, []any{"password", "totp"}, req["lockReasons"])
+		require.EqualValues(t, []any{"recovery_codes"}, req["tempLockReasons"])
 	}, response))
 	res, total, err := m.User().SearchAll(context.Background(), &descope.UserSearchOptions{
 		Statuses:         []descope.UserStatus{descope.UserStatusDisabled},
@@ -1170,12 +1354,34 @@ func TestSearchAllUsersSuccess(t *testing.T) {
 		},
 		TenantRoleIDs:   map[string]*descope.RoleList{"tenant1": {Values: []string{"id1", "id2"}}},
 		TenantRoleNames: map[string]*descope.RoleList{"tenant2": {Values: []string{"name1", "name2"}}},
+		LockReasons:     []string{"password", "totp"},
+		TempLockReasons: []string{"recovery_codes"},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	require.Len(t, res, 1)
 	require.Equal(t, "a@b.c", res[0].Email)
+	require.Equal(t, "password", res[0].LockReason)
+	require.EqualValues(t, 1791105360, res[0].TempLockExpiration)
+	assert.Equal(t, "T1", res[0].SCIMTenantID)
+	assert.Equal(t, "T2", res[0].SAMLTenantID)
+	assert.Equal(t, "T3", res[0].OIDCTenantID)
+	assert.True(t, res[0].OIDC)
 	require.Equal(t, 85, total)
+}
+
+func TestSearchAllUsersOmitsUnsetLockFilters(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.NotContains(t, req, "lockReasons")
+		require.NotContains(t, req, "tempLockReasons")
+	}, map[string]any{"users": []map[string]any{{"email": "a@b.c"}}, "total": 1}))
+	res, _, err := m.User().SearchAll(context.Background(), &descope.UserSearchOptions{})
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	require.Empty(t, res[0].LockReason)
+	require.Zero(t, res[0].TempLockExpiration)
 }
 
 func TestSearchAllTestUsersSuccess(t *testing.T) {
@@ -2158,6 +2364,30 @@ func TestUserTOTPSeedError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestUserRemoveRecoveryCodesSuccess(t *testing.T) {
+	response := map[string]any{}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "abc", req["loginId"])
+	}, response))
+	err := m.User().RemoveRecoveryCodes(context.Background(), "abc")
+	require.NoError(t, err)
+}
+
+func TestUserRemoveRecoveryCodesBadInput(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOk(nil))
+	err := m.User().RemoveRecoveryCodes(context.Background(), "")
+	require.Error(t, err)
+}
+
+func TestUserRemoveRecoveryCodesError(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	err := m.User().RemoveRecoveryCodes(context.Background(), "abc")
+	require.Error(t, err)
+}
+
 func TestUserProviderTokenSuccess(t *testing.T) {
 	response := map[string]any{
 		"provider":    "pro",
@@ -2877,4 +3107,349 @@ func TestUserDeleteCustomAttributesError(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
 	_, err := mgmt.User().DeleteCustomAttributes(context.Background(), nil)
 	require.Error(t, err)
+}
+
+func TestUserCreateWithFamilyAssociationsSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "/v1/mgmt/user/create", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, []any{
+			map[string]any{"familyId": "fam1", "roleNames": []any{"Family Admin"}, "familyScopedAttributes": map[string]any{"nickname": "Mom"}},
+			map[string]any{"familyId": "fam2"},
+		}, req["familyAssociations"])
+	}, map[string]any{"user": map[string]any{
+		"userId":       "U1",
+		"userFamilies": []map[string]any{{"familyId": "fam1", "roleNames": []string{"Family Admin"}}},
+	}}))
+	user := &descope.UserRequest{}
+	user.Email = "guardian@example.com"
+	user.FamilyAssociations = []*descope.AssociatedFamily{
+		{FamilyID: "fam1", Roles: []string{"Family Admin"}, FamilyScopedAttributes: map[string]any{"nickname": "Mom"}},
+		{FamilyID: "fam2"},
+	}
+	res, err := mgmt.User().Create(context.Background(), "guardian@example.com", user)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.False(t, res.Dependent)
+	require.Len(t, res.UserFamilies, 1)
+	assert.Equal(t, "fam1", res.UserFamilies[0].FamilyID)
+	assert.EqualValues(t, []string{"Family Admin"}, res.UserFamilies[0].Roles)
+}
+
+func TestUserCreateWithoutFamilyAssociationsOmitsField(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.NotContains(t, req, "familyAssociations")
+	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
+	_, err := mgmt.User().Create(context.Background(), "guardian@example.com", &descope.UserRequest{})
+	require.NoError(t, err)
+}
+
+func TestUserUpdateWithoutFamilyAssociationsSendsEmptyList(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, []any{}, req["familyAssociations"])
+	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
+	_, err := mgmt.User().Update(context.Background(), "guardian@example.com", &descope.UserRequest{})
+	require.NoError(t, err)
+}
+
+func TestUserInviteAndTestUserWithFamilyAssociationsSuccess(t *testing.T) {
+	calls := 0
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		calls++
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, []any{map[string]any{"familyId": "fam1"}}, req["familyAssociations"])
+	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
+	user := &descope.UserRequest{FamilyAssociations: []*descope.AssociatedFamily{{FamilyID: "fam1"}}}
+	_, err := mgmt.User().Invite(context.Background(), "guardian@example.com", user, nil)
+	require.NoError(t, err)
+	_, err = mgmt.User().CreateTestUser(context.Background(), "guardian@example.com", user)
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls)
+}
+
+func TestUserUpdateWithFamilyAssociationsSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "/v1/mgmt/user/update", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, []any{map[string]any{"familyId": "fam1", "roleNames": []any{"Family Member"}}}, req["familyAssociations"])
+	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
+	user := &descope.UserRequest{FamilyAssociations: []*descope.AssociatedFamily{{FamilyID: "fam1", Roles: []string{"Family Member"}}}}
+	res, err := mgmt.User().Update(context.Background(), "guardian@example.com", user)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+}
+
+func TestUserCreateAndInviteBatchWithFamilyAssociationsSuccess(t *testing.T) {
+	calls := 0
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		calls++
+		require.Equal(t, "/v1/mgmt/user/create/batch", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		users := req["users"].([]any)
+		require.Len(t, users, 2)
+		assert.EqualValues(t, []any{map[string]any{"familyId": "fam1"}}, users[0].(map[string]any)["familyAssociations"])
+		assert.NotContains(t, users[1].(map[string]any), "familyAssociations")
+	}, map[string]any{"createdUsers": []map[string]any{{"userId": "U1"}, {"userId": "U2"}}}))
+	u1 := &descope.BatchUser{LoginID: "one@example.com"}
+	u1.FamilyAssociations = []*descope.AssociatedFamily{{FamilyID: "fam1"}}
+	u2 := &descope.BatchUser{LoginID: "two@example.com"}
+	res, err := mgmt.User().CreateBatch(context.Background(), []*descope.BatchUser{u1, u2})
+	require.NoError(t, err)
+	require.Len(t, res.CreatedUsers, 2)
+	res, err = mgmt.User().InviteBatch(context.Background(), []*descope.BatchUser{u1, u2}, nil)
+	require.NoError(t, err)
+	require.Len(t, res.CreatedUsers, 2)
+	assert.Equal(t, 2, calls)
+}
+
+func TestUserPatchWithFamilyAssociationsSuccess(t *testing.T) {
+	families := []*descope.AssociatedFamily{{FamilyID: "fam1", FamilyScopedAttributes: map[string]any{"nickname": "Mom"}}}
+	empty := []*descope.AssociatedFamily{}
+	call := 0
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "/v1/mgmt/user/patch", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		switch call {
+		case 0:
+			assert.EqualValues(t, []any{map[string]any{"familyId": "fam1", "familyScopedAttributes": map[string]any{"nickname": "Mom"}}}, req["familyAssociations"])
+		case 1:
+			// an empty (non-nil) list is sent as-is, replacing the full membership
+			assert.Contains(t, req, "familyAssociations")
+			assert.EqualValues(t, []any{}, req["familyAssociations"])
+		default:
+			// nil leaves the families unchanged
+			assert.NotContains(t, req, "familyAssociations")
+		}
+		call++
+	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
+	_, err := mgmt.User().Patch(context.Background(), "guardian@example.com", &descope.PatchUserRequest{FamilyAssociations: &families})
+	require.NoError(t, err)
+	_, err = mgmt.User().Patch(context.Background(), "guardian@example.com", &descope.PatchUserRequest{FamilyAssociations: &empty})
+	require.NoError(t, err)
+	_, err = mgmt.User().Patch(context.Background(), "guardian@example.com", &descope.PatchUserRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, 3, call)
+}
+
+func TestUserPatchBatchWithFamilyAssociationsSuccess(t *testing.T) {
+	families := []*descope.AssociatedFamily{{FamilyID: "fam1"}}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "/v1/mgmt/user/patch/batch", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		users := req["users"].([]any)
+		require.Len(t, users, 1)
+		assert.EqualValues(t, []any{map[string]any{"familyId": "fam1"}}, users[0].(map[string]any)["familyAssociations"])
+	}, map[string]any{"patchedUsers": []map[string]any{{"userId": "U1"}}}))
+	res, err := mgmt.User().PatchBatch(context.Background(), []*descope.PatchUserBatchRequest{
+		{LoginID: "guardian@example.com", PatchUserRequest: &descope.PatchUserRequest{FamilyAssociations: &families}},
+	})
+	require.NoError(t, err)
+	require.Len(t, res.PatchedUsers, 1)
+}
+
+func TestSearchAllUsersFamilyFiltersSuccess(t *testing.T) {
+	dependent := true
+	call := 0
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "/v2/mgmt/user/search", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		if call == 0 {
+			assert.EqualValues(t, []any{"fam1"}, req["familyIds"])
+			assert.Equal(t, true, req["dependent"])
+		} else {
+			assert.NotContains(t, req, "familyIds")
+			assert.NotContains(t, req, "dependent")
+		}
+		call++
+	}, map[string]any{"users": []map[string]any{{"userId": "U1", "dependent": true}}, "total": 1}))
+	res, total, err := mgmt.User().SearchAll(context.Background(), &descope.UserSearchOptions{FamilyIDs: []string{"fam1"}, Dependent: &dependent})
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, res, 1)
+	assert.True(t, res[0].Dependent)
+	_, _, err = mgmt.User().SearchAll(context.Background(), &descope.UserSearchOptions{})
+	require.NoError(t, err)
+}
+
+func TestUserAddFamiliesSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+		require.Equal(t, "/v1/mgmt/user/update/family/add", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.Equal(t, "guardian@example.com", req["loginId"])
+		assert.EqualValues(t, []any{
+			map[string]any{"familyId": "fam1", "familyScopedAttributes": map[string]any{"nickname": "Mommy"}},
+		}, req["familyAssociations"])
+	}, map[string]any{"user": map[string]any{
+		"userId": "U1",
+		"userFamilies": []map[string]any{{
+			"familyId":               "fam1",
+			"roleNames":              []string{"Family Admin"},
+			"familyScopedAttributes": map[string]any{"nickname": "Mommy"},
+		}},
+	}}))
+	res, err := mgmt.User().AddFamilies(context.Background(), "guardian@example.com", []*descope.AssociatedFamily{
+		{FamilyID: "fam1", FamilyScopedAttributes: map[string]any{"nickname": "Mommy"}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	require.Len(t, res.UserFamilies, 1)
+	assert.EqualValues(t, map[string]any{"nickname": "Mommy"}, res.UserFamilies[0].FamilyScopedAttributes)
+}
+
+func TestUserAddFamiliesError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	res, err := mgmt.User().AddFamilies(context.Background(), "", []*descope.AssociatedFamily{{FamilyID: "fam1"}})
+	require.Error(t, err)
+	require.Nil(t, res)
+	res, err = mgmt.User().AddFamilies(context.Background(), "guardian@example.com", nil)
+	require.Error(t, err)
+	require.Nil(t, res)
+
+	mgmt = newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err = mgmt.User().AddFamilies(context.Background(), "guardian@example.com", []*descope.AssociatedFamily{{FamilyID: "fam1"}})
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserRemoveFamiliesSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+		require.Equal(t, "/v1/mgmt/user/update/family/remove", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, map[string]any{"loginId": "guardian@example.com", "familyIds": []any{"fam1"}}, req)
+	}, map[string]any{"user": map[string]any{"userId": "U1"}}))
+	res, err := mgmt.User().RemoveFamilies(context.Background(), "guardian@example.com", []string{"fam1"})
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Empty(t, res.UserFamilies)
+}
+
+func TestUserRemoveFamiliesError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	res, err := mgmt.User().RemoveFamilies(context.Background(), "", []string{"fam1"})
+	require.Error(t, err)
+	require.Nil(t, res)
+	res, err = mgmt.User().RemoveFamilies(context.Background(), "guardian@example.com", nil)
+	require.Error(t, err)
+	require.Nil(t, res)
+
+	mgmt = newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err = mgmt.User().RemoveFamilies(context.Background(), "guardian@example.com", []string{"fam1"})
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserGetFamilyScopedCustomAttributesSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "Bearer a:key", r.Header.Get("Authorization"))
+		require.Equal(t, http.MethodGet, r.Method)
+		require.Equal(t, "/v1/mgmt/user/families/customattributes", r.URL.Path)
+	}, map[string]any{"data": []map[string]any{{"name": "nickname", "type": 1, "displayName": "Nickname"}}}))
+	res, err := mgmt.User().GetFamilyScopedCustomAttributes(context.Background())
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	assert.Equal(t, "nickname", res[0].Name)
+	assert.Equal(t, "Nickname", res[0].DisplayName)
+}
+
+func TestUserGetFamilyScopedCustomAttributesError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.User().GetFamilyScopedCustomAttributes(context.Background())
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserCreateFamilyScopedCustomAttributesSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "/v1/mgmt/user/families/customattribute/create", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		attrs, ok := req["attributes"].([]any)
+		require.True(t, ok)
+		require.Len(t, attrs, 1)
+		assert.Equal(t, "nickname", attrs[0].(map[string]any)["name"])
+	}, map[string]any{"data": []map[string]any{{"name": "nickname"}}}))
+	res, err := mgmt.User().CreateFamilyScopedCustomAttributes(context.Background(), []*descope.CustomAttribute{{Name: "nickname", Type: 1}})
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+}
+
+func TestUserCreateFamilyScopedCustomAttributesError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	res, err := mgmt.User().CreateFamilyScopedCustomAttributes(context.Background(), nil)
+	require.Error(t, err)
+	require.Nil(t, res)
+
+	mgmt = newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err = mgmt.User().CreateFamilyScopedCustomAttributes(context.Background(), []*descope.CustomAttribute{{Name: "nickname", Type: 1}})
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserDeleteFamilyScopedCustomAttributesSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "/v1/mgmt/user/families/customattribute/delete", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.EqualValues(t, []any{"nickname"}, req["names"])
+	}, map[string]any{"data": []map[string]any{}}))
+	res, err := mgmt.User().DeleteFamilyScopedCustomAttributes(context.Background(), []string{"nickname"})
+	require.NoError(t, err)
+	require.Len(t, res, 0)
+}
+
+func TestUserDeleteFamilyScopedCustomAttributesError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	res, err := mgmt.User().DeleteFamilyScopedCustomAttributes(context.Background(), nil)
+	require.Error(t, err)
+	require.Nil(t, res)
+
+	mgmt = newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err = mgmt.User().DeleteFamilyScopedCustomAttributes(context.Background(), []string{"nickname"})
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
+func TestUserStrictIsSentOnlyWhenSet(t *testing.T) {
+	ctx := context.Background()
+	requireStrictSentOnlyWhenSet(t, map[string]func(m *managementService, strict bool) error{
+		"create": func(m *managementService, strict bool) error {
+			_, err := m.User().Create(ctx, "u", &descope.UserRequest{Strict: strict})
+			return err
+		},
+		"create test user": func(m *managementService, strict bool) error {
+			_, err := m.User().CreateTestUser(ctx, "u", &descope.UserRequest{Strict: strict})
+			return err
+		},
+		"invite": func(m *managementService, strict bool) error {
+			_, err := m.User().Invite(ctx, "u", &descope.UserRequest{Strict: strict}, nil)
+			return err
+		},
+		"update": func(m *managementService, strict bool) error {
+			_, err := m.User().Update(ctx, "u", &descope.UserRequest{Strict: strict})
+			return err
+		},
+		"create batch item": func(m *managementService, strict bool) error {
+			_, err := m.User().CreateBatch(ctx, []*descope.BatchUser{{LoginID: "u", UserRequest: descope.UserRequest{Strict: strict}}})
+			return err
+		},
+		"patch": func(m *managementService, strict bool) error {
+			_, err := m.User().Patch(ctx, "u", &descope.PatchUserRequest{Strict: strict})
+			return err
+		},
+	})
 }

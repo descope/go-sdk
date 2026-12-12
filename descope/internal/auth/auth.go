@@ -14,7 +14,7 @@ import (
 	"github.com/descope/go-sdk/descope/internal/utils"
 	"github.com/descope/go-sdk/descope/logger"
 	"github.com/descope/go-sdk/descope/sdk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 )
 
 const SKEW = time.Second * 5
@@ -35,6 +35,7 @@ type AuthParams struct {
 	fallBackSessionCookieNames []string
 	fallBackRefreshCookieNames []string
 	JWTLeeway                  time.Duration
+	JWTEncryptionKeys          []string
 }
 
 type defaultRequestTokensProvider struct {
@@ -154,6 +155,9 @@ func NewAuth(conf AuthParams, c *api.Client, requestTokensProvider sdk.RequestTo
 }
 
 func NewAuthWithProvider(conf AuthParams, provider *Provider, c *api.Client, requestTokensProvider sdk.RequestTokensProvider) (*authenticationService, error) {
+	if err := provider.loadEncryptionKeys(); err != nil {
+		return nil, err
+	}
 	base := authenticationsBase{conf: &conf, client: c, dpopJTIStore: newDPoPJTIStore()}
 	base.publicKeysProvider = provider
 	if len(conf.GetSessionCookieNameWithFallback()) == 0 || len(conf.GetRefreshCookieNameWithFallback()) == 0 {
@@ -223,45 +227,60 @@ func (auth *authenticationService) WebAuthn() sdk.WebAuthn {
 }
 
 func (auth *authenticationService) Logout(request *http.Request, w http.ResponseWriter) error {
-	return auth.logout(request, w)
+	_, err := auth.logout(request, w, nil)
+	return err
 }
 
 func (auth *authenticationService) LogoutWithToken(refreshToken string, w http.ResponseWriter) error {
-	request := &http.Request{Header: http.Header{}}
-	request.AddCookie(&http.Cookie{Name: auth.conf.GetRefreshCookieName(), Value: refreshToken})
-	return auth.logout(request, w)
+	_, err := auth.LogoutWithTokenAndOptions(refreshToken, w, nil)
+	return err
 }
 
-func (auth *authenticationService) logout(request *http.Request, w http.ResponseWriter) error {
+func (auth *authenticationService) LogoutWithOptions(request *http.Request, w http.ResponseWriter, options *descope.LogoutOptions) (*descope.LogoutResponse, error) {
+	return auth.logout(request, w, options)
+}
+
+func (auth *authenticationService) LogoutWithTokenAndOptions(refreshToken string, w http.ResponseWriter, options *descope.LogoutOptions) (*descope.LogoutResponse, error) {
+	request := &http.Request{Header: http.Header{}}
+	request.AddCookie(&http.Cookie{Name: auth.conf.GetRefreshCookieName(), Value: refreshToken})
+	return auth.logout(request, w, options)
+}
+
+func (auth *authenticationService) logout(request *http.Request, w http.ResponseWriter, options *descope.LogoutOptions) (*descope.LogoutResponse, error) {
 	if request == nil {
-		return utils.NewInvalidArgumentError("request")
+		return nil, utils.NewInvalidArgumentError("request")
 	}
 
 	_, refreshToken := auth.provideTokens(request)
 	if refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
-		return descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
+		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
 
 	_, err := auth.validateJWT(refreshToken)
 	if err != nil {
 		logger.LogDebug("Invalid refresh token")
-		return descope.ErrRefreshToken.WithMessage("Invalid refresh token")
+		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(request.Context(), api.Routes.Logout(), nil, &api.HTTPRequest{}, refreshToken)
+	// nil options send no body, as before options existed
+	httpResponse, err := auth.client.DoPostRequest(request.Context(), api.Routes.Logout(), options, &api.HTTPRequest{}, refreshToken)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	res, err := extractLogoutResponse(httpResponse.BodyStr, options)
+	if err != nil {
+		return nil, err
 	}
 	if w == nil {
-		return nil
+		return res, nil
 	}
 
 	cookies := httpResponse.Res.Cookies()
 
 	jwtResponse, err := auth.extractJWTResponse(httpResponse.BodyStr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if jwtResponse == nil {
 		jwtResponse = &descope.JWTResponse{}
@@ -282,49 +301,64 @@ func (auth *authenticationService) logout(request *http.Request, w http.Response
 	}, jwtResponse))
 
 	setCookies(cookies, w)
-	return nil
+	return res, nil
 }
 
 func (auth *authenticationService) LogoutAll(request *http.Request, w http.ResponseWriter) error {
-	return auth.logoutAll(request, w)
+	_, err := auth.logoutAll(request, w, nil)
+	return err
 }
 
 func (auth *authenticationService) LogoutAllWithToken(refreshToken string, w http.ResponseWriter) error {
-	request := &http.Request{Header: http.Header{}}
-	request.AddCookie(&http.Cookie{Name: auth.conf.GetRefreshCookieName(), Value: refreshToken})
-	return auth.logoutAll(request, w)
+	_, err := auth.LogoutAllWithTokenAndOptions(refreshToken, w, nil)
+	return err
 }
 
-func (auth *authenticationService) logoutAll(request *http.Request, w http.ResponseWriter) error {
+func (auth *authenticationService) LogoutAllWithOptions(request *http.Request, w http.ResponseWriter, options *descope.LogoutOptions) (*descope.LogoutResponse, error) {
+	return auth.logoutAll(request, w, options)
+}
+
+func (auth *authenticationService) LogoutAllWithTokenAndOptions(refreshToken string, w http.ResponseWriter, options *descope.LogoutOptions) (*descope.LogoutResponse, error) {
+	request := &http.Request{Header: http.Header{}}
+	request.AddCookie(&http.Cookie{Name: auth.conf.GetRefreshCookieName(), Value: refreshToken})
+	return auth.logoutAll(request, w, options)
+}
+
+func (auth *authenticationService) logoutAll(request *http.Request, w http.ResponseWriter, options *descope.LogoutOptions) (*descope.LogoutResponse, error) {
 	if request == nil {
-		return utils.NewInvalidArgumentError("request")
+		return nil, utils.NewInvalidArgumentError("request")
 	}
 
 	_, refreshToken := auth.provideTokens(request)
 	if refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
-		return descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
+		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
 
 	_, err := auth.validateJWT(refreshToken)
 	if err != nil {
 		logger.LogDebug("Invalid refresh token")
-		return descope.ErrRefreshToken.WithMessage("Invalid refresh token")
+		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(request.Context(), api.Routes.LogoutAll(), nil, &api.HTTPRequest{}, refreshToken)
+	// nil options send no body, as before options existed
+	httpResponse, err := auth.client.DoPostRequest(request.Context(), api.Routes.LogoutAll(), options, &api.HTTPRequest{}, refreshToken)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	res, err := extractLogoutResponse(httpResponse.BodyStr, options)
+	if err != nil {
+		return nil, err
 	}
 	if w == nil {
-		return nil
+		return res, nil
 	}
 
 	cookies := httpResponse.Res.Cookies()
 
 	jwtResponse, err := auth.extractJWTResponse(httpResponse.BodyStr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if jwtResponse == nil {
 		jwtResponse = &descope.JWTResponse{}
@@ -345,7 +379,21 @@ func (auth *authenticationService) logoutAll(request *http.Request, w http.Respo
 	}, jwtResponse))
 
 	setCookies(cookies, w)
-	return nil
+	return res, nil
+}
+
+// extractLogoutResponse reads the SSO logout URL from a logout response. A logout without options never
+// gets one, so its body isn't read, as before options existed.
+func extractLogoutResponse(bodyStr string, options *descope.LogoutOptions) (*descope.LogoutResponse, error) {
+	res := &descope.LogoutResponse{}
+	if options == nil || bodyStr == "" {
+		return res, nil
+	}
+	if err := utils.Unmarshal([]byte(bodyStr), res); err != nil {
+		logger.LogError("Unable to parse logout response", err)
+		return nil, err
+	}
+	return res, nil
 }
 
 func (auth *authenticationService) Me(request *http.Request) (*descope.UserResponse, error) {
@@ -463,6 +511,9 @@ func enforceDPoPIfNeeded(r *http.Request, tokenString string, token *descope.Tok
 	if jkt == "" {
 		return nil
 	}
+	if tokenString == "" {
+		return descope.ErrInvalidToken.WithMessage("DPoP-bound session requires the session token and its DPoP proof; a refresh token alone cannot prove possession")
+	}
 	// If the token is DPoP-bound (jkt present), a valid DPoP proof is required
 	// regardless of whether the Authorization scheme is "Bearer" or "DPoP".
 	dpopValues := r.Header.Values(dpopAuthScheme)
@@ -488,7 +539,22 @@ func (auth *authenticationService) validateSession(_ context.Context, sessionTok
 	if err != nil {
 		return false, nil, err
 	}
+	if isRefreshToken(token) {
+		return false, nil, descope.ErrInvalidToken.WithMessage("refresh token cannot be used as a session token")
+	}
+	if !isSessionToken(token) {
+		return false, nil, descope.ErrInvalidToken.WithMessage("token is not a session token")
+	}
 	return true, token, nil
+}
+
+func isRefreshToken(token *descope.Token) bool {
+	return token.Claims[claimAttributeName] == descope.RefreshCookieName || token.Claims[claimTokenType] == tokenTypeRefresh
+}
+
+// isSessionToken allows only session kinds, so other project-signed JWTs fail closed
+func isSessionToken(token *descope.Token) bool {
+	return token.Claims[claimAttributeName] == descope.SessionCookieName || token.Claims[claimTokenType] == tokenTypeAccess
 }
 
 // Refresh Session
@@ -518,27 +584,48 @@ func (auth *authenticationService) RefreshSessionWithTokenAndWriter(ctx context.
 	return auth.refreshSession(ctx, refreshToken, w)
 }
 
-func (auth *authenticationService) refreshSession(ctx context.Context, refreshToken string, w http.ResponseWriter) (bool, *descope.Token, error) {
-	token, err := auth.validateJWT(refreshToken)
+func (auth *authenticationService) RefreshSessionInfoWithToken(ctx context.Context, refreshToken string) (bool, *descope.AuthenticationInfo, error) {
+	if refreshToken == "" {
+		return false, nil, utils.NewInvalidArgumentError("refreshToken")
+	}
+	info, err := auth.refreshSessionInfo(ctx, refreshToken, nil)
 	if err != nil {
 		return false, nil, err
+	}
+	return true, info, nil
+}
+
+func (auth *authenticationService) refreshSession(ctx context.Context, refreshToken string, w http.ResponseWriter) (bool, *descope.Token, error) {
+	info, err := auth.refreshSessionInfo(ctx, refreshToken, w)
+	if err != nil {
+		return false, nil, err
+	}
+	return true, info.SessionToken, nil
+}
+
+func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refreshToken string, w http.ResponseWriter) (*descope.AuthenticationInfo, error) {
+	token, err := auth.validateJWT(refreshToken)
+	if err != nil {
+		return nil, err
 	}
 
 	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.RefreshToken(), nil, &api.HTTPRequest{}, refreshToken)
 	if err != nil {
-		return false, nil, err
+		return nil, err
 	}
+	// the rotated refresh token, when refresh token rotation is enabled for the
+	// project, is extracted from the response into info.RefreshToken
 	info, err := auth.generateAuthenticationInfoWithRefreshToken(httpResponse, token, w)
 	if err != nil {
-		return false, nil, err
+		return nil, err
 	}
 
 	if info.SessionToken == nil { // notest
-		return false, nil, descope.ErrUnexpectedResponse.WithMessage("Missing session token in refresh response")
+		return nil, descope.ErrUnexpectedResponse.WithMessage("Missing session token in refresh response")
 	}
 
 	info.SessionToken.RefreshExpiration = token.Expiration
-	return true, info.SessionToken, nil
+	return info, nil
 }
 
 // Validate & Refresh Session
@@ -549,7 +636,7 @@ func (auth *authenticationService) ValidateAndRefreshSessionWithRequest(request 
 	}
 	sessionToken, refreshToken := auth.provideTokens(request)
 	valid, token, err := auth.validateAndRefreshSessionWithTokens(request.Context(), sessionToken, refreshToken, w)
-	if valid && sessionToken != "" {
+	if valid { // refresh-only too: a refreshed DPoP-bound session still needs a proof
 		if dpopErr := enforceDPoPIfNeeded(request, sessionToken, token, auth.dpopJTIStore); dpopErr != nil {
 			return false, nil, dpopErr
 		}
@@ -579,7 +666,8 @@ func (auth *authenticationService) validateAndRefreshSessionWithTokens(ctx conte
 }
 
 func (auth *authenticationService) ExchangeAccessKey(ctx context.Context, accessKey string, loginOptions *descope.AccessKeyLoginOptions) (success bool, SessionToken *descope.Token, err error) {
-	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.ExchangeAccessKey(), newExchangeAccessKeyBody(loginOptions), &api.HTTPRequest{}, accessKey)
+	// A third bearer part is read as the access key
+	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.ExchangeAccessKey(), newExchangeAccessKeyBody(loginOptions), &api.HTTPRequest{OmitManagementKey: true}, accessKey)
 	if err != nil {
 		logger.LogError("Failed to exchange access key", err)
 		return false, nil, err
@@ -790,11 +878,27 @@ func (auth *authenticationsBase) extractTokens(jRes *descope.JWTResponse) ([]*de
 }
 
 func ValidateJWT(JWT string, publicKeysProvider *Provider) (*descope.Token, error) {
+	signedJWT := JWT
+	if isEncryptedToken(JWT) {
+		var err error
+		if signedJWT, err = publicKeysProvider.decryptToken(JWT); err != nil {
+			return nil, err
+		}
+	}
+	// Only compact serialization is accepted. In JWS JSON serialization the signature
+	// covers only the embedded payload, while the parser builds claims from the whole
+	// (unsigned) JSON document.
+	if isJSONSerialized(signedJWT) {
+		return nil, descope.ErrInvalidToken.WithMessage("Token is not in compact serialization")
+	}
 	leeway := getLeeway(publicKeysProvider)
-	token, err := jwt.Parse([]byte(JWT), jwt.WithKeyProvider(publicKeysProvider), jwt.WithVerify(true), jwt.WithValidate(true), jwt.WithAcceptableSkew(leeway))
+	token, err := jwt.Parse([]byte(signedJWT), jwt.WithKeyProvider(publicKeysProvider), jwt.WithVerify(true), jwt.WithValidate(true), jwt.WithAcceptableSkew(leeway))
 	if err != nil {
+		// SECURITY WARNING: Fallback to unverified parsing for debugging/error inspection only
+		// This should NEVER be used for authorization decisions
+		logger.LogDebug("WARNING: JWT validation failed, parsing token without verification for error inspection only. This token MUST NOT be used for authorization. Error: %s", err.Error())
 		var parseErr error
-		token, parseErr = jwt.Parse([]byte(JWT), jwt.WithKeyProvider(publicKeysProvider), jwt.WithVerify(false), jwt.WithValidate(false), jwt.WithAcceptableSkew(leeway))
+		token, parseErr = jwt.Parse([]byte(signedJWT), jwt.WithKeyProvider(publicKeysProvider), jwt.WithVerify(false), jwt.WithValidate(false), jwt.WithAcceptableSkew(leeway))
 		if parseErr != nil {
 			err = parseErr
 		}
@@ -815,6 +919,12 @@ func ValidateJWT(JWT string, publicKeysProvider *Provider) (*descope.Token, erro
 	}
 
 	return descope.NewToken(JWT, token), err
+}
+
+// isJSONSerialized reports whether s is a JWS/JWT in JSON serialization rather than
+// compact form. Compact JWS/JWE are base64url and never start with '{'.
+func isJSONSerialized(s string) bool {
+	return strings.HasPrefix(strings.TrimSpace(s), "{")
 }
 
 func (auth *authenticationsBase) validateJWT(JWT string) (*descope.Token, error) {
@@ -917,15 +1027,16 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 			refreshToken = tokens[i]
 		}
 		if addToCookie {
-			ck := auth.createCookie(tokens[i], jwtResponse)
-			if ck != nil {
+			if ck := auth.createCookie(tokens[i], jwtResponse); ck != nil {
 				cookies = append(cookies, ck)
 			}
 		}
 	}
 
+	sessionCookieNames := auth.conf.GetSessionCookieNameWithFallback()
 	for i := range cookies {
-		if (sessionToken == nil || sessionToken.JWT == "") && slices.Contains(auth.conf.GetSessionCookieNameWithFallback(), cookies[i].Name) {
+		isSessionCookie := slices.Contains(sessionCookieNames, cookies[i].Name)
+		if isSessionCookie && (sessionToken == nil || sessionToken.JWT == "") {
 			sessionToken, err = auth.validateJWT(cookies[i].Value)
 			if err != nil {
 				logger.LogDebug("Validation of session token failed: %s", err.Error())
@@ -938,10 +1049,30 @@ func (auth *authenticationsBase) generateAuthenticationInfoWithRefreshToken(http
 				return nil, err
 			}
 		}
+		// every session cookie, also one that arrives next to a body session token or under a fallback name
+		if isSessionCookie {
+			auth.dropMLDSASessionCookie(cookies[i])
+		}
 	}
 
 	setCookies(cookies, w)
 	return descope.NewAuthenticationInfo(jwtResponse, sessionToken, refreshToken), err
+}
+
+// dropMLDSASessionCookie expires a session cookie that holds an ML-DSA token: with the refresh cookie
+// it reaches the 8 KB header limit of common proxies. An encrypted token hides its signing algorithm,
+// so it is checked by the signed JWT inside.
+func (auth *authenticationsBase) dropMLDSASessionCookie(ck *http.Cookie) {
+	signed := ck.Value
+	if isEncryptedToken(signed) {
+		signed, _ = auth.publicKeysProvider.decryptToken(signed)
+	}
+	if isMLDSAToken(signed) {
+		logger.LogInfo("Session token is ML-DSA signed, not setting it as a cookie")
+		ck.Value = ""
+		ck.MaxAge = -1
+		ck.Expires = time.Unix(0, 0)
+	}
 }
 
 func (auth *authenticationsBase) getValidRefreshToken(r *http.Request) (string, error) {
@@ -991,21 +1122,19 @@ func (auth *authenticationsBase) provideTokens(r *http.Request) (string, string)
 }
 
 func convertTokenError(err error) error {
-	if goErrors.Is(err, jwt.ErrTokenExpired()) {
+	if goErrors.Is(err, jwt.TokenExpiredError()) {
 		return descope.ErrInvalidToken.WithMessage("Token has expired")
 	}
-	if goErrors.Is(err, jwt.ErrTokenNotYetValid()) {
+	if goErrors.Is(err, jwt.TokenNotYetValidError()) {
 		return descope.ErrInvalidToken.WithMessage("Token is not yet valid")
 	}
-	var validationErr jwt.ValidationError
-	if goErrors.As(err, &validationErr) {
+	if goErrors.Is(err, jwt.ValidateError()) {
 		return descope.ErrInvalidToken
 	}
 	if err != nil {
-		if unwrapped := goErrors.Unwrap(err); unwrapped != nil {
-			if de, ok := unwrapped.(*descope.Error); ok {
-				return de
-			}
+		var de *descope.Error
+		if goErrors.As(err, &de) {
+			return de
 		}
 		return descope.ErrInvalidToken.WithMessage("Failed to verify token: %s", err.Error())
 	}
@@ -1063,6 +1192,15 @@ func isAssociatedWithTenant(token *descope.Token, tenant string) bool {
 
 func getPendingRefFromResponse(httpResponse *api.HTTPResponse) (*descope.EnchantedLinkResponse, error) {
 	var response *descope.EnchantedLinkResponse
+	if err := utils.Unmarshal([]byte(httpResponse.BodyStr), &response); err != nil {
+		logger.LogError("Failed to load pending reference from response", err)
+		return response, descope.ErrUnexpectedResponse.WithMessage("Failed to load pending reference")
+	}
+	return response, nil
+}
+
+func getPhonePendingRefFromResponse(httpResponse *api.HTTPResponse) (*descope.PhoneEnchantedLinkResponse, error) {
+	var response *descope.PhoneEnchantedLinkResponse
 	if err := utils.Unmarshal([]byte(httpResponse.BodyStr), &response); err != nil {
 		logger.LogError("Failed to load pending reference from response", err)
 		return response, descope.ErrUnexpectedResponse.WithMessage("Failed to load pending reference")
@@ -1147,16 +1285,16 @@ func composeVerifyMagicLinkURL() string {
 	return api.Routes.VerifyMagicLink()
 }
 
-func composeEnchantedLinkSignInURL() string {
-	return composeURLMethod(api.Routes.SignInEnchantedLink(), descope.MethodEmail)
+func composeEnchantedLinkSignInURL(method descope.DeliveryMethod) string {
+	return composeURLMethod(api.Routes.SignInEnchantedLink(), method)
 }
 
-func composeEnchantedLinkSignUpURL() string {
-	return composeURLMethod(api.Routes.SignUpEnchantedLink(), descope.MethodEmail)
+func composeEnchantedLinkSignUpURL(method descope.DeliveryMethod) string {
+	return composeURLMethod(api.Routes.SignUpEnchantedLink(), method)
 }
 
-func composeEnchantedLinkSignUpOrInURL() string {
-	return composeURLMethod(api.Routes.SignUpOrInEnchantedLink(), descope.MethodEmail)
+func composeEnchantedLinkSignUpOrInURL(method descope.DeliveryMethod) string {
+	return composeURLMethod(api.Routes.SignUpOrInEnchantedLink(), method)
 }
 
 func composeVerifyEnchantedLinkURL() string {
@@ -1169,6 +1307,10 @@ func composeGetSession() string {
 
 func composeUpdateUserEmailEnchantedLink() string {
 	return api.Routes.UpdateUserEmailEnchantedlink()
+}
+
+func composeUpdateUserPhoneEnchantedLink() string {
+	return composeURLMethod(api.Routes.UpdateUserPhoneEnchantedlink(), descope.MethodSMS)
 }
 
 func composeOAuthSignUpOrInURL() string {

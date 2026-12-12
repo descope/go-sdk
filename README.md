@@ -73,6 +73,35 @@ descopeClient, err := client.NewWithConfig(&client.Config{
 
 If `JWTLeeway` is not set or set to 0, the SDK will use the default 5-second leeway for backward compatibility.
 
+### Encrypted (JWE) Tokens
+
+When JWT encryption is enabled for your project, session and refresh tokens are encrypted with your project's AES key, and the SDK needs that key to validate them. Set it in the `DESCOPE_JWT_ENCRYPTION_KEYS` environment variable, as a single JWK or a JWK Set:
+
+```bash
+export DESCOPE_JWT_ENCRYPTION_KEYS='{"kty":"oct","kid":"my-key-1","k":"..."}'
+
+# after a rotation, keep the previous key next to the new one
+export DESCOPE_JWT_ENCRYPTION_KEYS='{"keys":[{"kty":"oct","kid":"my-key-2","k":"..."},{"kty":"oct","kid":"my-key-1","k":"..."}]}'
+```
+
+Or pass the keys in `Config.JWTEncryptionKeys`, which takes precedence over the environment variable:
+
+```go
+descopeClient, err := client.NewWithConfig(&client.Config{
+    ProjectID:         "project-ID",
+    JWTEncryptionKeys: []string{currentKeyJWK, previousKeyJWK},
+})
+```
+
+Each key must be a 256-bit JWK with `kty` `oct` and the `kid` Descope uses for it; an invalid key makes `NewWithConfig` return `descope.ErrInvalidArguments`. Tokens are matched to keys by `kid`, and tokens that are not encrypted are validated as before, so you can configure a new key before turning encryption on or rotating. Keep a previous key until the refresh tokens it encrypted have expired.
+
+Every service that validates tokens needs these keys to read their claims. Descope encrypts with a new key as soon as it is set, so to turn encryption on or rotate without failing valid sessions:
+
+1. Create the key yourself, e.g. `{"kty":"oct","kid":"my-key-2","k":"<base64url of 32 random bytes>"}`.
+2. Add it to your keys, next to the current one, and deploy.
+3. Upload it in the console (Project Settings > Security > JWT Encryption).
+4. Remove the previous key once the project's refresh token timeout has passed.
+
 ## Usage
 
 ### Authentication Functions
@@ -119,6 +148,7 @@ These sections show how to use the SDK to perform API management functions. Befo
 18. [Manage Descopers](#manage-descopers)
 19. [Manage Engines](#manage-engines)
 20. [Manage JWT Templates](#manage-jwt-templates)
+21. [Manage Families](#manage-families)
 
 If you wish to run any of our code samples and play with them, check out our [Code Examples](#code-examples) section.
 
@@ -243,10 +273,10 @@ displayed when initiating the authentication process.
 
 This method is similar to [Magic Link](#magic-link) but differs in two major ways:
 
--   The user must choose the correct link out of the three, instead of having just one
-    single link.
--   This supports cross-device clicking, meaning the user can try to log in on one device,
-    like a computer, while clicking the link on another device, for instance a mobile phone.
+- The user must choose the correct link out of the three, instead of having just one
+  single link.
+- This supports cross-device clicking, meaning the user can try to log in on one device,
+  like a computer, while clicking the link on another device, for instance a mobile phone.
 
 The Enchanted Link will redirect the user to page where the its token needs to be verified.
 This redirection can be configured in code per request, or set globally in the [Descope Console](https://app.descope.com/settings/authentication/enchantedlink).
@@ -263,6 +293,23 @@ if err != nil {
 res.LinkID // should be displayed to the user so they can click the corresponding link in the email
 res.PendingRef // Used to poll for a valid session
 ```
+
+The enchanted link can also be delivered by SMS instead of email, using the `*WithPhone` variants.
+These return a `PhoneEnchantedLinkResponse`, which carries `MaskedPhone` instead of `MaskedEmail`.
+
+```go
+res, err := descopeClient.Auth.EnchantedLink().SignUpOrInWithPhone(context.Background(), phone, "http://myapp.com/verify-enchanted-link", nil)
+if err != nil {
+    // handle error
+}
+res.LinkID      // should be displayed to the user so they can click the corresponding link in the text message
+res.PendingRef  // Used to poll for a valid session, exactly as with email
+res.MaskedPhone // Masked phone to which the text message was sent
+```
+
+`SignInWithPhone` and `SignUpWithPhone` mirror their email counterparts, and `UpdateUserPhone`
+updates a user's phone via an enchanted link sent by SMS. Polling, verification and session
+handling are identical for both delivery methods.
 
 After sending the link, you must poll to receive a valid session using the `PendingRef` from
 the previous step. A valid session will be returned only after the user clicks the right link.
@@ -432,6 +479,10 @@ authInfo, err := descopeClient.Auth.SSO().ExchangeToken(context.Background(), co
 if err != nil {
     // handle error
 }
+
+// When a tenant has multiple SSO configurations, authInfo.TenantSSOID holds the id
+// of the SSO configuration that performed the authentication
+ssoID := authInfo.TenantSSOID
 ```
 
 ```go
@@ -499,6 +550,14 @@ Pass the loginId to the function to remove the user's TOTP seed.
 
 ```go
 totpResponse, err := descopeClient.Management.User().RemoveTOTPSeed(context.Background(), loginID)
+```
+
+#### Removing Recovery Codes
+
+Pass a login ID or user ID to the function to remove all of the user's recovery codes.
+
+```go
+err := descopeClient.Management.User().RemoveRecoveryCodes(context.Background(), loginID)
 ```
 
 ### Passwords
@@ -609,6 +668,13 @@ if authorized, sessionToken, err := descopeClient.Auth.RefreshSessionWithToken(c
     // unauthorized error
 }
 
+// If refresh token rotation is enabled for the project, use RefreshSessionInfoWithToken to
+// receive the full authentication info: the rotated refresh token is returned in
+// authInfo.RefreshToken and must be used for subsequent refreshes
+if authorized, authInfo, err := descopeClient.Auth.RefreshSessionInfoWithToken(context.Background(), refreshToken); !authorized {
+    // unauthorized error
+}
+
 // Alternatively, you could combine the two and
 // have the session validated and automatically refreshed when expired
 if authorized, sessionToken, err := descopeClient.Auth.ValidateAndRefreshSessionWithTokens(context.Background(), sessionToken, refreshToken); !authorized {
@@ -627,6 +693,10 @@ No configuration is needed. When `ValidateSessionWithRequest` or `ValidateAndRef
 - If the session token has a `cnf.jkt` claim, the `DPoP` header in the incoming request is validated (RFC 9449 §7.1–7.2).
 - Plain Bearer tokens without `cnf.jkt` are unaffected — the check is skipped entirely.
 - If a `DPoP`-scheme `Authorization` header is present but the token has no `cnf.jkt`, the request is rejected (downgrade-attack prevention).
+- A request with only a refresh token that yields a DPoP-bound session is rejected. Send the session token (current or expired) with its DPoP proof.
+- Each proof is accepted at most once: proofs must have an `iat` within ~60s, and a proof whose `jti` has already been seen (JTIs are retained for ~120s) is rejected as a replay. Clients must generate a fresh proof for every request, including retries.
+
+> **Note:** The replay cache is held in memory per SDK client instance. When running multiple instances behind a load balancer, replay protection applies per instance, not across the deployment.
 
 ```go
 // DPoP enforcement is automatic — use the same session validation calls as usual.
@@ -747,6 +817,7 @@ if err != nil {
 ```
 
 A few things to keep in mind:
+
 - Only the sign-up/sign-in step requires `TenantID` — the verify step carries the tenant context automatically.
 - If `TenantID` is omitted, the request uses the non-isolated (shared) identity, as if tenant isolation were not enabled.
 - This is different from [`SelectTenant`](#tenant-selection), which switches the active tenant on an already-authenticated session. `TenantID` in `LoginOptions`/`SignUpOptions` scopes identity resolution at authentication time.
@@ -770,6 +841,29 @@ invalidate all user's refresh tokens. After calling this function, you must inva
 // Refresh token will be taken from the request header or cookies automatically
 // If provided, the optional `w http.ResponseWriter` will empty out the session cookies automatically.
 descopeClient.Auth.LogoutAll(request, w)
+```
+
+When the user signed in through a tenant's SAML SSO configuration with single logout on, you can also log them
+out of their SSO identity provider. Set `SSOLogout` in the logout options. The Descope session ends either way,
+and when there is a logout to do at the identity provider, the response's `SSOLogoutURL` is set: send the browser
+there. The identity provider logs the user out and sends the browser back to Descope, which redirects it to
+`RedirectURL` (it must be in the project's approved domains; empty uses the SSO configuration's redirect URL).
+`LogoutAllWithOptions` works the same way, and `LogoutWithTokenAndOptions` / `LogoutAllWithTokenAndOptions` take the
+refresh token directly.
+
+```go
+res, err := descopeClient.Auth.LogoutWithOptions(request, w, &descope.LogoutOptions{
+	SSOLogout:   true,
+	RedirectURL: "https://my-app.com/signed-out",
+})
+if err != nil {
+	// handle error
+}
+if res.SSOLogoutURL != "" {
+	http.Redirect(w, request, res.SSOLogoutURL, http.StatusFound)
+	return
+}
+http.Redirect(w, request, "/signed-out", http.StatusFound)
 ```
 
 ### History
@@ -862,6 +956,11 @@ err := descopeClient.Management.Tenant().CreateWithID(context.Background(), "my-
 // Update will override all fields as is. Use carefully.
 err := descopeClient.Management.Tenant().Update(context.Background(), "my-custom-id", "My Tenant", tenantRequest)
 
+// Patch will only change the fields that are set (non-nil), leaving everything else untouched.
+disabled := true
+tenantPatchRequest := &descope.PatchTenantRequest{ID: "my-custom-id", Disabled: &disabled}
+err := descopeClient.Management.Tenant().Patch(context.Background(), tenantPatchRequest)
+
 // Tenant deletion cannot be undone. Use carefully.
 // Pass true to cascade value, in case you want to delete all users/keys associated only with this tenant
 err := descopeClient.Management.Tenant().Delete(context.Background(), "my-custom-id", true)
@@ -902,6 +1001,12 @@ settingsRequest.SessionTokenExpirationUnit = "minutes"
 settingsRequest.EnableInactivity = true
 settingsRequest.InactivityTime = 2
 settingsRequest.InactivityTimeUnit = "days"
+// Optionally configure the tenant's SSO Setup Suite, inherited by every SSO configuration link of the tenant
+// (e.g. hide role mapping). Leave nil to keep the current SSO Setup Suite settings
+settingsRequest.SSOSetupSuiteSettings = &descope.SSOSetupSuiteSettings{
+	Enabled:          true,
+	DisabledFeatures: &descope.SSOSetupSuiteDisabledFeatures{RoleMapping: true},
+}
 
 // update the tenant settings
 err := descopeClient.Management.Tenant().ConfigureSettings(context.Background(), "My Tenant", settingsRequest)
@@ -998,7 +1103,9 @@ user := &descope.BatchUser{
 }
 users, err := descopeClient.Management.User().CreateBatch(context.Background(), []*descope.BatchUser{user})
 
-// Update will override all fields as is. Use carefully.
+// Update will override all fields as is, including family memberships: a nil or empty
+// FamilyAssociations removes the user from all of their families, and updating a dependent
+// requires FamilyAssociations with the dependent's family. Use carefully, or use Patch instead.
 userReqUpdate := &descope.UserRequest{}
 userReqUpdate.Email = "desmond@descope.com"
 userReqUpdate.Name = "Desmond Copeland"
@@ -1085,6 +1192,25 @@ err := descopeClient.Management.User().LogoutUser(context.Background(), "<login 
 // Which will cause only session that were marked with this specific type to be revoked
 err := descopeClient.Management.User().LogoutUserByUserID(context.Background(), "<user id>")
 
+// Logout sessions created in a time range (optionally only the given session types).
+// Each session is logged out on its next refresh or validation. "before" defaults to the server's
+// current time when nil; prefer leaving it nil over passing time.Now(), since a "before" in the
+// future is rejected. Pass nil as the "after" time to logout all sessions created before the given
+// time; at least one of the two is required. The range stays active for a year. Deleting it stops it
+// from logging out matching sessions it hasn't logged out yet; sessions already logged out stay
+// logged out. The returned range is what the server stored; the server may store a later "after"
+// than requested, since a range cannot start before the capability's rollout in the environment.
+// For example, logout sessions created in the last hour:
+after := time.Now().Add(-time.Hour)
+logoutRange, err := descopeClient.Management.User().LogoutSessionsCreatedBetween(context.Background(), nil, &after, "<session type>")
+
+// List the active logout session ranges
+logoutRanges, err := descopeClient.Management.User().ListLogoutSessionRanges(context.Background())
+
+// Delete a logout sessions range by its ID. It stops logging out matching sessions it hasn't logged out yet;
+// sessions already logged out stay logged out.
+err := descopeClient.Management.User().DeleteLogoutSessionRange(context.Background(), logoutRange.ID)
+
 // Get users' authentication history
 loginHistoryRes, err := descopeClient.Management.User().History(context.Background(), []string{"<user id 1>", "<user id 2>"})
 if err == nil {
@@ -1146,7 +1272,7 @@ res, err := descopeClient.Management.AccessKey().Create(context.Background(), "a
     },
 	"",
     map[string]any{"k1": "v1"},
-	nil, map[string]any{"attributeName": "attributeValue"})
+	nil, map[string]any{"attributeName": "attributeValue"}, nil)
 
 // Load specific access key
 res, err := descopeClient.Management.AccessKey().Load(context.Background(), "access-key-id")
@@ -1162,7 +1288,28 @@ if err == nil {
 // Update access key
 // If description, roles, tenants, customClaims, permittedIPs, or customAttributes are nil, their existing values will be preserved. If you want to remove them, pass an empty slice or map.
 updatedDescription := "Updated description"
-res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "updated-name", &updatedDescription, []string{"role"}, nil, map[string]any{"k1": "v1"}, []string{"1.2.3.4"}, map[string]any{"attributeName": "attributeValue"})
+res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "updated-name", &updatedDescription, []string{"role"}, nil, map[string]any{"k1": "v1"}, []string{"1.2.3.4"}, map[string]any{"attributeName": "attributeValue"}, nil)
+
+// An access key can be bound to a resource and a selection of the resource's permission scopes.
+// Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions
+// are only those granted by the selected scopes (capped by the user's permissions when userID is set).
+// A key bound to a resource has no roles.
+cleartext, res, err := descopeClient.Management.AccessKey().Create(context.Background(), "access-key-2", "", 0, nil, nil, "", nil, nil, nil,
+	&descope.AccessKeyResource{ID: "resource-id", Scopes: []string{"read", "write"}})
+
+// Update the selected scopes of a key bound to a resource, keeping its resource. A nil resource keeps both as they are.
+res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{Scopes: []string{"read"}})
+
+// Move a key to another resource (or bind a regular key without roles to one) by setting the resource ID.
+// The scopes are required, since they are not carried over from the current resource.
+res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{ID: "other-resource-id", Scopes: []string{"read"}})
+
+// Remove the resource explicitly with Remove, turning the key back into a regular key that can have roles.
+// This is rejected for a key created with a userID, and does nothing for a key with no resource.
+res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{Remove: true})
 
 // Access keys can be deactivated to prevent usage. This can be undone using "activate".
 err := descopeClient.Management.AccessKey().Deactivate(context.Background(), "access-key-id")
@@ -1187,6 +1334,12 @@ loginOptions := &descope.AccessKeyLoginOptions{
 	CustomClaims: map[string]any{"k1": "v1"},
 }
 ok, token, err := descopeClient.Auth.ExchangeAccessKey(context.Background(), "accessKey", loginOptions)
+
+// For an access key bound to a resource, you can optionally name the resource you want a token for.
+// It must exactly match one of the resource's URIs, otherwise the exchange fails.
+ok, token, err = descopeClient.Auth.ExchangeAccessKey(context.Background(), "accessKey", &descope.AccessKeyLoginOptions{
+	Resource: "https://api.example.com",
+})
 ```
 
 ### Manage SSO Setting
@@ -1212,6 +1365,8 @@ ssoSettings.Oidc.Name = "my prOvider"
 ssoSettings.Oidc.AuthURL = authorizeEndpoint
 ...
 ssoSettings.Oidc.Scope = []string{"openid", "profile", "email"}
+usePkce := true // send a PKCE code challenge to the IdP; leave nil to keep the stored value
+ssoSettings.Oidc.UsePkce = &usePkce
 err = descopeClient.Management.SSO().ConfigureOIDCSettings("tenant-id", ssoSettings.Oidc, "")
 
 // Configure tenant SSO by SAML settings
@@ -1262,6 +1417,54 @@ samlSettings := &descope.SSOSAMLSettingsByMetadata{
 // You can pass ssoID in case using multi SSO and you want to configure specific SSO configuration
 err = descopeClient.Management.SSO().ConfigureSAMLSettingsByMetadata(context.Background(), tenantID, samlSettings, redirectURL, domain)
 
+// DefaultFgaRelations grants FGA relations to every user who logs in through this SSO configuration
+// when no FGA group mapping applies. It works the same on the metadata, OIDC and XAA settings. nil keeps
+// the stored relations; an empty non-nil slice clears them.
+samlSettings.DefaultFgaRelations = []*descope.FGAGroupMappingRelation{
+	{Resource: "resource1", RelationDefinition: "viewer", Namespace: "namespace1"},
+}
+
+// Descope signs the SAML AuthnRequest it sends to the IdP. A few IdPs reject a signed request because
+// their trusted provider entry holds no signing certificate for Descope - set DisableSignRequest on the
+// settings (available on both variants above) to send the request unsigned for that configuration only.
+samlSettings.DisableSignRequest = true
+
+// A configuration can be classified as authentication only: a login through it verifies the person's
+// identity and returns the IdP response, creating no user and issuing no session, so it grants no
+// access to your application. AuthenticationOnly is a pointer because the server treats it as optional
+// rather than as part of the full replacement - leave it nil and the stored classification is kept, so
+// an ordinary settings edit cannot clear it by omission, and pass a pointer to false to clear it.
+// The same field is on the OIDC and Cross-App Access settings, and setting it through any one of them
+// classifies the whole configuration. Read it back from SSOTenantSettingsResponse.AuthenticationOnly.
+authenticationOnly := true
+samlSettings.AuthenticationOnly = &authenticationOnly
+
+// JIT provisioning can be turned off per SSO configuration: a login through it then signs in only
+// users who already exist (invited, or provisioned through SCIM) and refuses anyone else. It applies to
+// the configuration named by the ssoID argument, or to the tenant's default configuration when ssoID is
+// empty. Like AuthenticationOnly it is a pointer: nil keeps the stored value and false turns JIT back on.
+// The same field is on the OIDC settings. Read it back from SSOTenantSettingsResponse.JITDisabled.
+jitDisabled := true
+samlSettings.JITDisabled = &jitDisabled
+
+// Some IdPs send an audience in the SAML assertion other than the configuration's SP entity ID and can't
+// be changed. List the audience values to accept in its place (available on both variants above): a value
+// matches exactly, ignoring surrounding whitespace, and an empty string accepts an empty audience. Up to 20
+// values of up to 1000 characters each. nil keeps the stored values, any other slice replaces them, and an
+// empty non-nil slice clears them. Read them back from SSOSAMLSettingsResponse.AcceptedAudiences.
+samlSettings.AcceptedAudiences = []string{"https://idp.com/audience"}
+
+// SAML single logout can be turned on per SSO configuration: a logout with LogoutOptions.SSOLogout then also logs
+// the user out of the IdP (see Logging Out). The IdP's single logout URL is taken from the IdP metadata, or set
+// IdpSingleLogoutURL for a configuration set up by hand (HTTP-Redirect binding). Both are pointers like
+// AuthenticationOnly: nil keeps the stored value, false turns single logout off and an empty URL clears it.
+// In the IdP, set up single logout with the configuration's SpSingleLogoutURL (from LoadSettings) and
+// Descope's SP signing certificate.
+singleLogoutEnabled := true
+idpSingleLogoutURL := "https://idp.com/slo"
+samlSettings.SingleLogoutEnabled = &singleLogoutEnabled
+samlSettings.IdpSingleLogoutURL = &idpSingleLogoutURL
+
 // You can create new SSO configuration (aka multi SSO)
 ssoID := "my-new-additional-sso-id"
 displayName := "My additional SSO configuration"
@@ -1270,6 +1473,13 @@ createdSSOSettings, err := descopeClient.Management.SSO().NewSettings(context.Ba
 // To delete SSO settings, call the following method
 // You can pass ssoID in case using multi SSO and you want to delete specific SSO configuration
 err := descopeClient.Management.SSO().DeleteSettings(context.Background(), "tenant-id")
+
+// To disable an SSO configuration without deleting it, set its auth type to none. Its settings,
+// mappings and domains are kept, so re-enabling it needs no payload.
+// You can pass ssoID in case using multi SSO and you want to disable a specific SSO configuration
+err := descopeClient.Management.SSO().ConfigureAuthType(context.Background(), "tenant-id", descope.SSOAuthTypeNone, ssoID)
+// Enable it again on the protocol it is configured for
+err = descopeClient.Management.SSO().ConfigureAuthType(context.Background(), "tenant-id", descope.SSOAuthTypeSaml, ssoID)
 ```
 
 Note: Certificates should have a similar structure to:
@@ -1516,6 +1726,7 @@ if err != nil {
 
 Generate a JWT for a user, simulating a signin request.
 refreshDuration - a custom refresh duration in seconds for the impersonation JWT, 0 will use project configuration
+
 ```go
 const res, err := updatedJWT, err := descopeClient.Management.JWT().SignIn(context.Background(), "dummy"), 0;
 if err != nil {
@@ -1525,6 +1736,7 @@ if err != nil {
 
 Generate a JWT for a user, simulating a signup request.
 refreshDuration - a custom refresh duration in seconds for the impersonation JWT, 0 will use project configuration
+
 ```go
 const res, err := updatedJWT, err := descopeClient.Management.JWT().SignUp(context.Background(), "dummy", 0);
 if err != nil {
@@ -1534,6 +1746,7 @@ if err != nil {
 
 Generate a JWT for a user, simulating a signup or in request.
 refreshDuration - a custom refresh duration in seconds for the impersonation JWT, 0 will use project configuration
+
 ```go
 const res, err := updatedJWT, err := descopeClient.Management.JWT().SignUpOrIn(context.Background(), "dummy", 0);
 if err != nil {
@@ -1751,6 +1964,25 @@ for _, p := range projects {
 }
 ```
 
+You can rotate, add, revoke and list the project's signing keys:
+
+```go
+// Rotate the signing key; a nil request defaults to RS256
+key, err := descopeClient.Management.Project().RotateSignKey(context.Background(), &descope.RotateSignKeyRequest{Algorithm: "RS384", RevokeExisting: false})
+
+// Create an additional signing key (RS384, ES384, ES256 or ML-DSA-44)
+extra, err := descopeClient.Management.Project().CreateAdditionalSignKey(context.Background(), "ES256")
+
+// List the unrevoked signing keys, newest first
+keys, err := descopeClient.Management.Project().ListSignKeys(context.Background())
+for _, k := range keys {
+	fmt.Println(k.KeyID, k.Algorithm, k.Revocable)
+}
+
+// Revoke a signing key
+err = descopeClient.Management.Project().RevokeSignKey(context.Background(), extra.KeyID)
+```
+
 You can manage your project's settings and configurations by exporting a snapshot.
 
 ```go
@@ -1786,6 +2018,31 @@ if err != nil {
 }
 ```
 
+Large snapshots can be imported asynchronously, polling until the import completes or fails.
+The final status can be read only once, and only one import runs per project at a time.
+
+```go
+started, err := descopeClient.Management.Project().ImportSnapshotAsync(context.Background(), importReq)
+if err != nil {
+	// handle failure to start the import, e.g. another import is already running
+}
+for {
+	process, err := descopeClient.Management.Project().GetImportSnapshotProcess(context.Background(), started.ImportID)
+	if err != nil {
+		// handle failure to get the import status
+		break
+	}
+	if process.Status == descope.ImportSnapshotStatusCompleted {
+		break
+	}
+	if process.Status == descope.ImportSnapshotStatusFailed {
+		// check process.Error and the Failures of each step in process.Steps, then retry with the full snapshot
+		break
+	}
+	time.Sleep(5 * time.Second)
+}
+```
+
 ### Manage SSO Applications
 
 You can create, update, delete or load sso applications:
@@ -1794,6 +2051,9 @@ You can create, update, delete or load sso applications:
 // Create OIDC SSO application
 req := &descope.OIDCApplicationRequest{Name: "My OIDC App", Enabled: true, LoginPageURL: "http://dummy.com"}
 appID, err = descopeClient.Management.SSOApplication().CreateOIDCApplication(context.Background(), req)
+// A logout at the app's end-session endpoint only ends the user's sessions. Set LogoutPropagation to
+// "allApps" to also log the user out of their other applications. Set NotifyOnForceLogout to send the
+// app's BackChannelLogoutURL a logout token when the user is force logged out.
 
 //Create SAML SSO application
 req := &descope.SAMLApplicationRequest{
@@ -1815,6 +2075,13 @@ req := &descope.SAMLApplicationRequest{
 		},
 	},
 	LogoutRedirectURL: "http://dummy.com/logout",
+	// Optional SAML Single Logout (SLO): the service provider can log the user out with a signed
+	// LogoutRequest, and it is sent one when a logout reaches the user's applications. Also see
+	// SPSingleLogoutBinding ("redirect", "post" or "soap"), SingleLogoutPropagation ("none" or "allApps") and
+	// SingleLogoutScope ("session" or "allSessions"). NotifyOnForceLogout also sends it a LogoutRequest
+	// when the user is force logged out, which requires the "soap" binding.
+	SingleLogoutEnabled: true,
+	SPSingleLogoutURL:   "https://dummy.com/slo",
 }
 appID, err = descopeClient.Management.SSOApplication().CreateSAMLApplication(context.Background(), req)
 
@@ -1881,7 +2148,7 @@ descopeClient.DescopeClient().Management.SSOApplication().Delete(context.Backgro
 
 ### Manage Third Party Applications
 
-You can create, update, delete or load third party applications, while also search and delete existing consents related to any third party application:
+You can create, update, delete or load third party applications, and create, search or delete consents related to any third party application:
 
 ```go
 // Create third party application
@@ -1902,13 +2169,43 @@ appID, secret, err = descopeClient.Management.ThirdPartyApplication().CreateAppl
 // Update will override all fields as is. Use carefully.
 err = tc.DescopeClient().Management.ThirdPartyApplication().UpdateApplication(context.TODO(), &descope.ThirdPartyApplicationRequest{ID: "my-id", Name: "my new name"})
 
+// Patch a third party application by id
+// Only the fields that are set are sent. Anything left nil keeps its current value.
+newName := "my new name"
+err = tc.DescopeClient().Management.ThirdPartyApplication().PatchApplication(context.TODO(), &descope.PatchThirdPartyApplicationRequest{ID: "my-id", Name: &newName})
+
+// Override the project's token lifetimes for a single application (also accepted on create and update).
+// Patching SessionSettings replaces the application's session settings as a whole.
+err = tc.DescopeClient().Management.ThirdPartyApplication().PatchApplication(context.TODO(), &descope.PatchThirdPartyApplicationRequest{
+	ID: "my-id",
+	SessionSettings: &descope.ThirdPartyApplicationSessionSettings{
+		Enabled:                    true,
+		SessionTokenExpiration:     10,
+		SessionTokenExpirationUnit: "minutes",
+		RefreshTokenExpiration:     7,
+		RefreshTokenExpirationUnit: "days",
+	},
+})
+
 // Load third party application by id
 app, err = tc.DescopeClient().Management.ThirdPartyApplication().LoadApplication(context.Background(), "appId")
 
 // Load all third party applications with options for pagination
 apps, total, err = tc.DescopeClient().Management.ThirdPartyApplication().LoadAllApplications(context.Background(), &descope.ThirdPartyApplicationSearchOptions{
-    Page: 0, 
+    Page: 0,
     Limit: 100
+})
+
+// Mark an application as an Agentic Identity Hub client and set its owner (a user ID or login ID);
+// the application's CreatedBy becomes that user's display name
+agentic := true
+owner := "owner@example.com"
+err = tc.DescopeClient().Management.ThirdPartyApplication().PatchApplication(context.TODO(), &descope.PatchThirdPartyApplicationRequest{ID: "my-id", Agentic: &agentic, CreatedBy: &owner})
+
+// Load the Agentic Identity Hub clients owned by a user, by the display name shown in CreatedBy
+apps, total, err = tc.DescopeClient().Management.ThirdPartyApplication().LoadAllApplications(context.Background(), &descope.ThirdPartyApplicationSearchOptions{
+    CreatedBy: "Ada Lovelace",
+    Agentic:   &agentic,
 })
 
 // Delete a third party application.
@@ -1923,12 +2220,68 @@ consents, total, err = descopeClient.DescopeClient().Management.ThirdPartyApplic
 	AppID: "appId"
 })
 
+// Create a user consent for a third party application, e.g. to migrate consents a user already granted in another system
+// so they are not asked to consent again. AppID and UserID are required. The scopes must be defined by the application and
+// include its mandatory scopes. They are merged into the user's existing consent for the same application and tenant.
+// TenantID and ExpireTime (seconds since epoch, 0 means never expires) are optional.
+// Consents of agentic applications cannot be created.
+consent, err = descopeClient.DescopeClient().Management.ThirdPartyApplication().CreateConsent(context.Background(), &descope.ThirdPartyApplicationConsentCreateRequest{
+	AppID:  "appId",
+	UserID: "my-user",
+	Scopes: []string{"read", "write"},
+})
+
 // Delete third party applications consents by filter options, such as application id, consent ids or user ids.
 err = descopeClient.DescopeClient().Management.ThirdPartyApplication().DeleteConsents(context.Background(),  &descope.ThirdPartyApplicationConsentDeleteOptions{
 	UserIDs: string{"my-user"}
 })
 
 ```
+
+### Manage Cross-App Access (XAA / ID-JAG)
+
+Cross-App Access (XAA), built on the OAuth identity-assertion authorization grant (ID-JAG), lets a tenant trust one or more external OIDC issuers so that a token minted by a trusted issuer can be exchanged for a Descope token (the RFC 7523 `jwt-bearer` grant). XAA trust is configured **per SSO configuration** of a tenant, alongside the tenant's SAML/OIDC settings, through the SSO management API. Each SSO configuration is addressed by its `ssoID` (leave it empty for the tenant's default SSO configuration). Read the effective trust config back through the same SSO management API (`LoadXAASettings` / `LoadAllXAASettings`).
+
+Configure the trusted issuers together with the config-level shared group/role mapping. Each issuer supports just-in-time (JIT) provisioning with the same attribute mapping as the SSO login JIT:
+
+```go
+err := descopeClient.Management.SSO().ConfigureXAASettings(context.Background(), "my-tenant-id", &descope.SSOXAASettings{
+	Enabled: true,
+	Settings: &descope.XAAJWTBearerSettings{
+		Issuers: map[string]*descope.XAAIssuerSettings{
+			// The map key is the trusted issuer URL.
+			"https://issuer.example.com": {
+				JWKsURI:             "https://issuer.example.com/.well-known/jwks.json",
+				SignAlgorithm:       "RS256",
+				UserInfoURI:         "https://issuer.example.com/userinfo",
+				ExternalIDFieldName: "sub", // assertion claim used as the login id
+				JITDisabled:         false, // JIT provisioning on: create/update the user from the assertion
+				AttributeMapping: &descope.AttributeMapping{
+					Email: "email",
+					Name:  "name",
+					Group: "groups", // assertion claim that carries the user's groups
+				},
+			},
+		},
+	},
+	// Config-level shared group/role mapping (shared across SAML / OIDC / SCIM / XAA for this ssoID).
+	RoleMappings: []*descope.RoleMapping{
+		{Groups: []string{"admins"}, Role: "Tenant Admin"},
+	},
+	DefaultSSORoles: []string{"Member"},
+}, "" /* ssoID, empty = default */)
+
+// Load the XAA settings for a single SSO configuration.
+xaa, err := descopeClient.Management.SSO().LoadXAASettings(context.Background(), "my-tenant-id", "" /* ssoID */)
+
+// Load the XAA settings for every SSO configuration of the tenant.
+allXAA, err := descopeClient.Management.SSO().LoadAllXAASettings(context.Background(), "my-tenant-id")
+
+// Delete the XAA settings of a single SSO configuration (removes its trusted issuers from the tenant).
+err = descopeClient.Management.SSO().DeleteXAASettings(context.Background(), "my-tenant-id", "" /* ssoID */)
+```
+
+> Group-to-role mapping is **not** configured per issuer. Role mapping (`RoleMappings`), default SSO roles (`DefaultSSORoles`), and FGA/group grants (`FgaMappings`) passed to `ConfigureXAASettings` are the config-level shared mapping: the same mapping is shared across SAML / OIDC / SCIM / XAA for that `ssoID`. Each issuer only maps the assertion's groups claim (via `AttributeMapping.Group`); how those group names resolve to roles is defined once, per SSO configuration. On load, this shared mapping is returned as `GroupsMapping` (role references by id and name), mirroring the SAML settings load shape.
 
 ### Manage Outbound Applications
 
@@ -2122,6 +2475,15 @@ if err == nil && exists {
     // Text is in the list
 }
 
+// Check if multiple texts exist in a text list (up to 100 per call)
+// The list must be of type "texts".
+// When matchAll is false, returns true if any of the texts is in the list.
+// When matchAll is true, returns true only if all of the texts are in the list.
+exists, err := descopeClient.Management.List().CheckTexts(context.Background(), "list-id", []string{"item1", "item2"}, false)
+if err == nil && exists {
+    // At least one of the texts is in the list
+}
+
 // Clear all data from a list
 // The list metadata (name, description, type) is preserved.
 err := descopeClient.Management.List().Clear(context.Background(), "list-id")
@@ -2174,7 +2536,9 @@ if err == nil {
 }
 
 // Update an existing management key.
-// IMPORTANT: All parameters will override existing values. Use carefully.
+// IMPORTANT: All parameters except reBac will override existing values. Use carefully.
+// reBac is optional: pass nil to keep the key's current roles, or pass a value to
+// replace them. Changing the roles does not rotate the key's secret.
 updatedKey, err := descopeClient.Management.ManagementKey().Update(
     context.Background(),
     "key-id",
@@ -2182,6 +2546,14 @@ updatedKey, err := descopeClient.Management.ManagementKey().Update(
     "Updated description",
     []string{"10.0.0.2"},
     descope.MgmtKeyActive, // MgmtKeyActive or MgmtKeyInactive
+    &descope.MgmtKeyReBac{
+        ProjectRoles: []*descope.MgmtKeyProjectRole{
+            {
+                ProjectIDs: []string{"project-id-1"},
+                Roles:      []string{"read-only"},
+            },
+        },
+    }, // or nil to keep the current roles
 )
 
 // Delete management keys by IDs.
@@ -2321,6 +2693,102 @@ tmpl, err = descopeClient.Management.JWTTemplate().ApplyFromLibrary(context.Back
 err = descopeClient.Management.JWTTemplate().Delete(context.Background(), "template-id")
 ```
 
+### Manage Families
+
+Families group a set of users, for example a guardian and their dependents. You can manage the
+project's family settings, families, dependents (users with no login credentials of their own),
+family memberships and the related custom attribute definitions:
+
+```go
+// Load and update the project's family account settings. Only the non-nil fields are updated.
+settings, err := descopeClient.Management.Family().GetSettings(context.Background())
+enabled := true
+settings, err = descopeClient.Management.Family().ConfigureSettings(context.Background(), &descope.FamilySettingsRequest{Enabled: &enabled})
+
+// Custom attributes defined on the family entity itself
+attrs, err := descopeClient.Management.Family().CreateCustomAttributes(context.Background(), []*descope.CustomAttribute{
+    {Name: "plan", Type: 1, DisplayName: "Plan"},
+})
+attrs, err = descopeClient.Management.Family().GetCustomAttributes(context.Background())
+attrs, err = descopeClient.Management.Family().DeleteCustomAttributes(context.Background(), []string{"plan"})
+
+// Family-scoped user custom attributes: user attributes whose values are held per family membership
+attrs, err = descopeClient.Management.User().CreateFamilyScopedCustomAttributes(context.Background(), []*descope.CustomAttribute{
+    {Name: "nickname", Type: 1, DisplayName: "Nickname"},
+})
+attrs, err = descopeClient.Management.User().GetFamilyScopedCustomAttributes(context.Background())
+attrs, err = descopeClient.Management.User().DeleteFamilyScopedCustomAttributes(context.Background(), []string{"nickname"})
+
+// Create a family. The family ID is generated automatically, or use CreateWithID to set your own.
+family, err := descopeClient.Management.Family().Create(context.Background(), &descope.FamilyRequest{
+    Name:             "My Family",
+    CustomAttributes: map[string]any{"plan": "free"},
+})
+family, err = descopeClient.Management.Family().CreateWithID(context.Background(), "my-family-id", &descope.FamilyRequest{Name: "Other Family"})
+
+// Update a family. Only the non-nil fields are updated. CustomAttributes replaces all of the
+// family's custom attributes, it is not merged.
+name := "My Renamed Family"
+family, err = descopeClient.Management.Family().Update(context.Background(), family.ID, &descope.UpdateFamilyRequest{
+    Name:             &name,
+    CustomAttributes: map[string]any{"plan": "premium"},
+})
+
+// Search families. Passing nil returns all families.
+families, err := descopeClient.Management.Family().SearchAll(context.Background(), &descope.FamilySearchOptions{
+    IDs:              []string{family.ID},
+    CustomAttributes: map[string]any{"plan": "premium"},
+})
+
+// Create a user straight into a family with a family role and family-scoped attribute values...
+userReq := &descope.UserRequest{}
+userReq.Email = "guardian@example.com"
+userReq.FamilyAssociations = []*descope.AssociatedFamily{
+    {FamilyID: family.ID, Roles: []string{"Family Admin"}, FamilyScopedAttributes: map[string]any{"nickname": "Mom"}},
+}
+user, err := descopeClient.Management.User().Create(context.Background(), "guardian@example.com", userReq)
+
+// ...or add an existing user to families. This merges: omitting Roles or FamilyScopedAttributes on
+// a family the user already belongs to leaves them unchanged.
+user, err = descopeClient.Management.User().AddFamilies(context.Background(), "guardian@example.com", []*descope.AssociatedFamily{
+    {FamilyID: family.ID, FamilyScopedAttributes: map[string]any{"nickname": "Mommy"}},
+})
+for _, userFamily := range user.UserFamilies {
+    // userFamily.FamilyID, userFamily.Roles, userFamily.Permissions, userFamily.FamilyScopedAttributes
+}
+
+// Remove a user from families
+user, err = descopeClient.Management.User().RemoveFamilies(context.Background(), "guardian@example.com", []string{family.ID})
+
+// Create a dependent in a family. When LoginID is empty it is derived from the name.
+// Email and phone are never used as the login ID, since a dependent may share them with a guardian.
+dependent, err := descopeClient.Management.Family().CreateDependent(context.Background(), family.ID, &descope.FamilyDependentRequest{
+    User:                   descope.User{Name: "Kid"},
+    FamilyScopedAttributes: map[string]any{"nickname": "Kiddo"},
+})
+
+// Search users by family, optionally only dependents
+isDependent := true
+users, total, err := descopeClient.Management.User().SearchAll(context.Background(), &descope.UserSearchOptions{
+    FamilyIDs: []string{family.ID},
+    Dependent: &isDependent,
+})
+
+// Impersonate a dependent. The impersonator must be a member of the dependent's family and hold the
+// "Family Impersonate Dependents" permission there. The last argument optionally scopes the
+// impersonated session to the dependent's family.
+jwt, err := descopeClient.Management.Family().ImpersonateDependent(context.Background(), "guardian@example.com", dependent.LoginIDs[0], family.ID)
+
+// Stop impersonating and get a JWT for the acting user's own session
+jwt, err = descopeClient.Management.Family().StopImpersonation(context.Background(), jwt, nil, 0)
+
+// Dependent and family deletion cannot be undone. Use carefully.
+err = descopeClient.Management.Family().DeleteDependent(context.Background(), dependent.UserID)
+err = descopeClient.Management.Family().Delete(context.Background(), family.ID)
+```
+
+A complete runnable walkthrough is available in the [families example](https://github.com/descope/go-sdk/blob/main/examples/families).
+
 ## Code Examples
 
 You can find various usage examples in the [examples folder](https://github.com/descope/go-sdk/blob/main/examples).
@@ -2365,8 +2833,8 @@ Simplify your unit testing by using our mocks package for testing your app witho
 
 Mock usage examples:
 
--   [Authentication](https://github.com/descope/go-sdk/blob/main/descope/tests/mocks/auth/authenticationmock_test.go)
--   [Management](https://github.com/descope/go-sdk/blob/main/descope/tests/mocks/mgmt/managementmock_test.go)
+- [Authentication](https://github.com/descope/go-sdk/blob/main/descope/tests/mocks/auth/authenticationmock_test.go)
+- [Management](https://github.com/descope/go-sdk/blob/main/descope/tests/mocks/mgmt/managementmock_test.go)
 
 In the following snippet we mocked the Descope Authentication and Management SDKs, and have assertions to check the actual inputs passed to the SDK:
 

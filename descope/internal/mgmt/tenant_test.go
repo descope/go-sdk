@@ -31,9 +31,10 @@ func TestTenantCreateSuccess(t *testing.T) {
 		require.True(t, req["enforceSSO"].(bool))
 		require.EqualValues(t, []any{"aaaa"}, req["enforceSSOExclusions"].([]any))
 		require.True(t, req["disabled"].(bool))
+		require.EqualValues(t, []any{"app1"}, req["federatedAppIds"].([]any))
 	}, response))
 
-	id, err := mgmt.Tenant().Create(context.Background(), &descope.TenantRequest{Name: "abc", SelfProvisioningDomains: []string{"foo", "bar"}, CustomAttributes: map[string]any{"k1": "v1"}, Disabled: true, EnforceSSO: true, ParentTenantID: "pid", RoleInheritance: descope.RoleInheritanceNone, EnforceSSOExclusions: []string{"aaaa"}})
+	id, err := mgmt.Tenant().Create(context.Background(), &descope.TenantRequest{Name: "abc", SelfProvisioningDomains: []string{"foo", "bar"}, CustomAttributes: map[string]any{"k1": "v1"}, Disabled: true, EnforceSSO: true, ParentTenantID: "pid", RoleInheritance: descope.RoleInheritanceNone, EnforceSSOExclusions: []string{"aaaa"}, FederatedAppIDs: []string{"app1"}})
 	require.NoError(t, err)
 	require.Equal(t, "qux", id)
 }
@@ -89,8 +90,9 @@ func TestTenantUpdateSuccess(t *testing.T) {
 		require.EqualValues(t, []any{"aaaa"}, req["enforceSSOExclusions"].([]any))
 		require.True(t, req["disabled"].(bool))
 		require.Equal(t, string(descope.RoleInheritanceUserOnly), req["roleInheritance"])
+		require.EqualValues(t, []any{"app1"}, req["federatedAppIds"].([]any))
 	}))
-	err := mgmt.Tenant().Update(context.Background(), "123", &descope.TenantRequest{Name: "abc", SelfProvisioningDomains: []string{"foo", "bar"}, CustomAttributes: map[string]any{"k1": "v1"}, Disabled: true, EnforceSSO: true, RoleInheritance: descope.RoleInheritanceUserOnly, EnforceSSOExclusions: []string{"aaaa"}})
+	err := mgmt.Tenant().Update(context.Background(), "123", &descope.TenantRequest{Name: "abc", SelfProvisioningDomains: []string{"foo", "bar"}, CustomAttributes: map[string]any{"k1": "v1"}, Disabled: true, EnforceSSO: true, RoleInheritance: descope.RoleInheritanceUserOnly, EnforceSSOExclusions: []string{"aaaa"}, FederatedAppIDs: []string{"app1"}})
 	require.NoError(t, err)
 }
 
@@ -99,6 +101,83 @@ func TestTenantUpdateError(t *testing.T) {
 	err := mgmt.Tenant().Update(context.Background(), "", &descope.TenantRequest{Name: "abc"})
 	require.Error(t, err)
 	err = mgmt.Tenant().Update(context.Background(), "123", &descope.TenantRequest{})
+	require.Error(t, err)
+}
+
+func TestTenantPatchSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "123", req["id"])
+		require.Equal(t, "abc", req["name"])
+		require.True(t, req["disabled"].(bool))
+		_, ok := req["selfProvisioningDomains"]
+		require.False(t, ok)
+		_, ok = req["customAttributes"]
+		require.False(t, ok)
+		_, ok = req["authType"]
+		require.False(t, ok)
+		_, ok = req["enforceSSO"]
+		require.False(t, ok)
+		_, ok = req["enforceSSOExclusions"]
+		require.False(t, ok)
+		_, ok = req["federatedAppIds"]
+		require.False(t, ok)
+		_, ok = req["roleInheritance"]
+		require.False(t, ok)
+	}))
+	name := "abc"
+	disabled := true
+	err := mgmt.Tenant().Patch(context.Background(), &descope.PatchTenantRequest{ID: "123", Name: &name, Disabled: &disabled})
+	require.NoError(t, err)
+}
+
+func TestTenantPatchSuccessAllFields(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "123", req["id"])
+		require.Equal(t, "abc", req["name"])
+		require.EqualValues(t, []any{"foo", "bar"}, req["selfProvisioningDomains"].([]any))
+		customAttributes := req["customAttributes"].(map[string]any)
+		assert.EqualValues(t, map[string]any{"k1": "v1"}, customAttributes)
+		require.Equal(t, "saml", req["authType"])
+		require.True(t, req["disabled"].(bool))
+		require.True(t, req["enforceSSO"].(bool))
+		require.EqualValues(t, []any{"aaaa"}, req["enforceSSOExclusions"].([]any))
+		require.EqualValues(t, []any{"app1", "app2"}, req["federatedAppIds"].([]any))
+		require.Equal(t, string(descope.RoleInheritanceUserOnly), req["roleInheritance"])
+	}))
+	name := "abc"
+	domains := []string{"foo", "bar"}
+	authType := "saml"
+	disabled := true
+	enforceSSO := true
+	exclusions := []string{"aaaa"}
+	appIDs := []string{"app1", "app2"}
+	roleInheritance := descope.RoleInheritanceUserOnly
+	err := mgmt.Tenant().Patch(context.Background(), &descope.PatchTenantRequest{
+		ID:                      "123",
+		Name:                    &name,
+		SelfProvisioningDomains: &domains,
+		CustomAttributes:        map[string]any{"k1": "v1"},
+		AuthType:                &authType,
+		Disabled:                &disabled,
+		EnforceSSO:              &enforceSSO,
+		EnforceSSOExclusions:    &exclusions,
+		FederatedAppIDs:         &appIDs,
+		RoleInheritance:         &roleInheritance,
+	})
+	require.NoError(t, err)
+}
+
+func TestTenantPatchError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	err := mgmt.Tenant().Patch(context.Background(), nil)
+	require.Error(t, err)
+	err = mgmt.Tenant().Patch(context.Background(), &descope.PatchTenantRequest{})
 	require.Error(t, err)
 }
 
@@ -245,6 +324,11 @@ func TestGetTenantSettingsSuccess(t *testing.T) {
 		"sessionTokenExpiration":     11,
 		"sessionTokenExpirationUnit": "minutes",
 		"JITDisabled":                true,
+		"ssoSetupSuiteSettings": map[string]any{
+			"enabled":          true,
+			"styleId":          "style",
+			"disabledFeatures": map[string]any{"roleMapping": true, "scim": false},
+		},
 	}
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
@@ -262,6 +346,12 @@ func TestGetTenantSettingsSuccess(t *testing.T) {
 	assert.EqualValues(t, 10, res.RefreshTokenExpiration)
 	assert.EqualValues(t, "weeks", res.RefreshTokenExpirationUnit)
 	assert.True(t, res.JITDisabled)
+	require.NotNil(t, res.SSOSetupSuiteSettings)
+	assert.True(t, res.SSOSetupSuiteSettings.Enabled)
+	assert.Equal(t, "style", res.SSOSetupSuiteSettings.StyleID)
+	require.NotNil(t, res.SSOSetupSuiteSettings.DisabledFeatures)
+	assert.True(t, res.SSOSetupSuiteSettings.DisabledFeatures.RoleMapping)
+	assert.False(t, res.SSOSetupSuiteSettings.DisabledFeatures.SCIM)
 }
 
 func TestGetTenantSettingsError(t *testing.T) {
@@ -287,8 +377,30 @@ func TestTenantConfigureSettingsSuccess(t *testing.T) {
 		require.Equal(t, float64(19), req["sessionTokenExpiration"])
 		require.Equal(t, true, req["JITDisabled"])
 		require.EqualValues(t, []any{"test"}, req["selfProvisioningDomains"])
+		require.NotContains(t, req, "ssoSetupSuiteSettings")
 	}))
 	err := mgmt.Tenant().ConfigureSettings(context.Background(), "tenant", &descope.TenantSettings{EnableInactivity: true, SessionSettingsEnabled: true, SessionTokenExpiration: 19, SelfProvisioningDomains: []string{"test"}, JITDisabled: true})
+	require.NoError(t, err)
+}
+
+func TestTenantConfigureSettingsSSOSetupSuiteSuccess(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "tenant", req["tenantId"])
+		require.Equal(t, map[string]any{
+			"enabled":          true,
+			"styleId":          "style",
+			"disabledFeatures": map[string]any{"roleMapping": true},
+		}, req["ssoSetupSuiteSettings"])
+	}))
+	err := mgmt.Tenant().ConfigureSettings(context.Background(), "tenant", &descope.TenantSettings{
+		SSOSetupSuiteSettings: &descope.SSOSetupSuiteSettings{
+			Enabled:          true,
+			StyleID:          "style",
+			DisabledFeatures: &descope.SSOSetupSuiteDisabledFeatures{RoleMapping: true},
+		},
+	})
 	require.NoError(t, err)
 }
 
@@ -463,4 +575,43 @@ func TestTenantUpdateDefaultRolesNoTenantID(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
 	err := mgmt.Tenant().UpdateDefaultRoles(context.Background(), "", []string{"Role1"})
 	require.ErrorIs(t, err, utils.NewInvalidArgumentError("tenantId"))
+}
+
+func TestTenantStrictIsSentOnlyWhenSet(t *testing.T) {
+	ctx := context.Background()
+	requireStrictSentOnlyWhenSet(t, map[string]func(m *managementService, strict bool) error{
+		"create": func(m *managementService, strict bool) error {
+			_, err := m.Tenant().Create(ctx, &descope.TenantRequest{Name: "t", Strict: strict})
+			return err
+		},
+		"update": func(m *managementService, strict bool) error {
+			return m.Tenant().Update(ctx, "t", &descope.TenantRequest{Name: "t", Strict: strict})
+		},
+		"patch": func(m *managementService, strict bool) error {
+			return m.Tenant().Patch(ctx, &descope.PatchTenantRequest{ID: "t", Strict: strict})
+		},
+	})
+}
+
+// Strict is sent only when the caller sets it, so existing calls keep sending the same body. A batch carries it per user.
+func requireStrictSentOnlyWhenSet(t *testing.T, writes map[string]func(m *managementService, strict bool) error) {
+	for name, write := range writes {
+		for _, strict := range []bool{true, false} {
+			t.Run(name, func(t *testing.T) {
+				var body map[string]any
+				m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+					require.NoError(t, helpers.ReadBody(r, &body))
+				}, map[string]any{"id": "t", "user": map[string]any{}}))
+				require.NoError(t, write(m, strict))
+				if users, isBatch := body["users"].([]any); isBatch {
+					body = users[0].(map[string]any)
+				}
+				value, sent := body["strict"]
+				assert.Equal(t, strict, sent)
+				if strict {
+					assert.Equal(t, true, value)
+				}
+			})
+		}
+	}
 }

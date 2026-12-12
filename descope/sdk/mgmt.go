@@ -26,11 +26,22 @@ type Tenant interface {
 	// Both the tenantRequest.Name and ID must be unique per project.
 	CreateWithID(ctx context.Context, id string, tenantRequest *descope.TenantRequest) error
 
-	// Update an existing tenant's name and domains.
+	// Update an existing tenant.
 	//
-	// IMPORTANT: All parameters are required and will override whatever value is currently
-	// set in the existing tenant. Use carefully.
+	// IMPORTANT: This is a full overwrite, not a partial update. Every field on
+	// TenantRequest (including SSO enforcement, exclusions, custom attributes,
+	// disabled state, and role inheritance) is sent and will replace whatever is
+	// currently set, even if left as the zero value. To change a single field,
+	// first Load the tenant, copy its values into a TenantRequest, then apply
+	// your change before calling Update. Instead, use Patch if you don't want to
+	// pass all parameters.
 	Update(ctx context.Context, id string, tenantRequest *descope.TenantRequest) error
+
+	// Patches an existing tenant.
+	//
+	// Only the fields that are set (non-nil) in the request will be updated;
+	// everything else is left as-is. tenantRequest.ID is required.
+	Patch(ctx context.Context, tenantRequest *descope.PatchTenantRequest) error
 
 	// Delete an existing tenant.
 	// Pass true on `cascade` in case you want to delete all users/keys associated only with this tenant
@@ -177,6 +188,22 @@ type SSOApplication interface {
 	// Only relevant for OIDC apps configured with dedicated client credentials (ClientType "confidential").
 	GetApplicationSecret(ctx context.Context, id string) (string, error)
 
+	// Add a new client secret to an SSO application.
+	// name is a human-readable UI label used to identify the secret; the returned cleartext is the
+	// actual authentication credential and is only exposed here, so store it securely.
+	// expireTime is the secret's expiration as epoch seconds; 0 means the secret never expires.
+	// Returns the new secret's metadata together with its cleartext value.
+	AddApplicationSecret(ctx context.Context, id string, name string, expireTime int32) (meta *descope.ClientSecretMeta, cleartext string, err error)
+
+	// Reveal the cleartext value of an SSO application client secret, selecting it by its UI label name.
+	// When secretName is empty the backend returns the application's single secret, or errors if more
+	// than one secret exists.
+	RevealApplicationSecret(ctx context.Context, id string, secretName string) (string, error)
+
+	// Revoke a client secret of an SSO application, selecting it by its UI label name.
+	// Returns the metadata of the application's remaining secrets.
+	RevokeApplicationSecret(ctx context.Context, id string, name string) (secrets []*descope.ClientSecretMeta, err error)
+
 	// Rotate the dedicated OIDC client secret of an SSO application by its id, returning the new cleartext secret.
 	RotateApplicationSecret(ctx context.Context, id string) (string, error)
 
@@ -250,7 +277,9 @@ type User interface {
 	// The parameters follow the same convention as those for the Create function.
 	//
 	// IMPORTANT: All parameters will override whatever values are currently set
-	// in the existing user. Use carefully.
+	// in the existing user, including family memberships: a nil or empty FamilyAssociations
+	// removes the user from all of their families, and updating a dependent requires
+	// FamilyAssociations with the dependent's family. Use carefully.
 	// Instead, use Patch if you don't want to pass all parameters.
 	Update(ctx context.Context, loginIDOrUserID string, user *descope.UserRequest) (*descope.UserResponse, error)
 
@@ -341,6 +370,25 @@ type User interface {
 	// Logout given user from all their devices, by user ID
 	LogoutUserByUserID(ctx context.Context, userID string, sessionTypes ...string) error
 
+	// Logs out sessions created in the given time range (optionally only the given session types).
+	// Each session is logged out on its next refresh or validation. before defaults to the server's
+	// current time when nil; prefer leaving it nil over passing time.Now(), since a before in the
+	// future is rejected. The range stays active for a year. Deleting it stops it from logging out
+	// matching sessions it hasn't logged out yet; sessions already logged out stay logged out.
+	//
+	// At least one of before and after is required. A nil after means the range is open-ended
+	// (all sessions created before the given time). The returned range is what the server stored;
+	// the server may store a later After than requested, since a range cannot start before the
+	// capability's rollout in the environment.
+	LogoutSessionsCreatedBetween(ctx context.Context, before *time.Time, after *time.Time, sessionTypes ...string) (*descope.LogoutSessionRange, error)
+
+	// List the active logout session ranges.
+	ListLogoutSessionRanges(ctx context.Context) ([]*descope.LogoutSessionRange, error)
+
+	// Deletes a logout sessions range. It stops logging out matching sessions it hasn't logged out yet;
+	// sessions already logged out stay logged out.
+	DeleteLogoutSessionRange(ctx context.Context, id string) error
+
 	// Change current loginID to new one
 	// Leave empty to remove the current login ID
 	// Pay attention that if this is the only login ID, it cannot be removed
@@ -386,6 +434,21 @@ type User interface {
 	// DeleteCustomAttributes deletes project-level user custom attribute definitions by name
 	// and returns the full set of custom attributes after the change.
 	DeleteCustomAttributes(ctx context.Context, names []string) ([]*descope.CustomAttribute, error)
+
+	// GetFamilyScopedCustomAttributes loads all family-scoped custom attribute definitions for users.
+	//
+	// Family-scoped attributes are user attributes whose values are held per family membership
+	// (see AssociatedFamily.FamilyScopedAttributes) rather than on the user itself. Their definitions
+	// are a separate set from the plain user custom attributes.
+	GetFamilyScopedCustomAttributes(ctx context.Context) ([]*descope.CustomAttribute, error)
+
+	// CreateFamilyScopedCustomAttributes creates family-scoped custom attribute definitions for users
+	// and returns the full set of family-scoped custom attributes after the change.
+	CreateFamilyScopedCustomAttributes(ctx context.Context, attributes []*descope.CustomAttribute) ([]*descope.CustomAttribute, error)
+
+	// DeleteFamilyScopedCustomAttributes deletes family-scoped user custom attribute definitions by name
+	// and returns the full set of family-scoped custom attributes after the change.
+	DeleteFamilyScopedCustomAttributes(ctx context.Context, names []string) ([]*descope.CustomAttribute, error)
 
 	// Update an existing user's display name (i.e., their full name).
 	//
@@ -444,6 +507,17 @@ type User interface {
 	// Remove roles from a user in a specific tenant.
 	RemoveTenantRoles(ctx context.Context, loginIDOrUserID string, tenantID string, roles []string) (*descope.UserResponse, error)
 
+	// Add an existing user to one or more families.
+	//
+	// Each association may also set the user's roles and family-scoped attribute values in that
+	// family. This merges: omitting Roles or FamilyScopedAttributes on a family the user already
+	// belongs to leaves them unchanged, given roles are added on top of the existing ones, and given
+	// family-scoped attribute keys are merged into the stored values.
+	AddFamilies(ctx context.Context, loginIDOrUserID string, familyAssociations []*descope.AssociatedFamily) (*descope.UserResponse, error)
+
+	// Remove an existing user from one or more families.
+	RemoveFamilies(ctx context.Context, loginIDOrUserID string, familyIDs []string) (*descope.UserResponse, error)
+
 	// Set a temporary password for the given login ID.
 	// Note: The password will automatically be set as expired.
 	// The user will not be able to log-in with this password, and will be required to replace it on next login.
@@ -481,6 +555,9 @@ type User interface {
 	// Note: The user might not be able to login anymore if they have no other authentication
 	// methods or a verified email/phone.
 	RemoveTOTPSeed(ctx context.Context, loginID string) error
+
+	// Removes all recovery codes for the user with the given login ID or user ID.
+	RemoveRecoveryCodes(ctx context.Context, loginIDOrUserID string) error
 
 	// Get the provider token for the given login ID.
 	// Only users that sign-in using social providers will have token.
@@ -556,7 +633,16 @@ type AccessKey interface {
 	// The description parameter is an optional text providing a brief summary about the access key.
 	// The permittedIPs parameter is an optional list of IP addresses or CIDR ranges that are allowed to use this access key.
 	// If not provided, all IPs are allowed.
-	Create(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (string, *descope.AccessKeyResponse, error)
+	// The resource parameter is optional, and binds the key to one resource and a selection
+	// of the resource's permission scopes. Its ID and at least one scope are required. A nil
+	// resource creates a regular access key.
+	//
+	// Exchanging a key bound to a resource returns a token whose audience is the resource's URIs,
+	// and whose permissions are only those granted by the selected scopes. For a key with a userID,
+	// the permissions are also capped by the user's current permissions. A key bound to a resource
+	// cannot have roles, so roles must be empty and tenants must not specify roles. The resource
+	// can be changed or removed later with Update.
+	Create(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error)
 
 	// Load an existing access key.
 	//
@@ -573,8 +659,19 @@ type AccessKey interface {
 	// The parameters follow the same convention as those for the Create function.
 	// If description, roles, tenants, customClaims, or permittedIPs are nil, their existing values will be preserved.
 	//
+	// The resource parameter changes the resource the key is bound to:
+	//   - nil keeps the key's resource and scopes as they are.
+	//   - &descope.AccessKeyResource{ID: "resource-id", Scopes: []string{...}} binds the key to that resource with
+	//     those scopes. This also works on a key that is not bound to a resource yet, which must then have no roles.
+	//     The scopes are not carried over from the current resource, so they are required.
+	//   - &descope.AccessKeyResource{Scopes: []string{...}} keeps the key's current resource and replaces its
+	//     scopes. A key bound to a resource must keep at least one scope, so a resource without scopes is rejected.
+	//   - &descope.AccessKeyResource{Remove: true} removes the resource, turning the key back into a regular key
+	//     that can have roles. Remove cannot be combined with ID or Scopes. It is rejected for a key with a userID,
+	//     which would otherwise carry all of the user's roles, and does nothing for a key with no resource.
+	//
 	// IMPORTANT: id and name are mandatory parameters.
-	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (*descope.AccessKeyResponse, error)
+	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error)
 
 	// Deactivate an existing access key.
 	//
@@ -670,6 +767,31 @@ type SSO interface {
 	// ssoID (optional) - you can pass ssoID in case using multi SSO and you want to configure specific SSO configuration
 	ConfigureOIDCSettings(ctx context.Context, tenantID string, settings *descope.SSOOIDCSettings, domains []string, ssoID string) error
 
+	// Configure Cross-App Access (XAA / ID-JAG) trust settings for a single SSO configuration of a tenant.
+	//
+	// tenantID and settings are required.
+	// settings holds the trusted issuers + grant configuration together with the config-level shared
+	// group/role mapping. The shared mapping is shared across SAML / OIDC / SCIM / XAA for the sso_id.
+	// ssoID (optional) - pass ssoID when using multi SSO to configure a specific SSO configuration.
+	ConfigureXAASettings(ctx context.Context, tenantID string, settings *descope.SSOXAASettings, ssoID string) error
+
+	// Load the Cross-App Access (XAA / ID-JAG) trust settings for a single SSO configuration of a tenant.
+	//
+	// tenantID is required.
+	// ssoID (optional) - pass ssoID when using multi SSO to load a specific SSO configuration.
+	LoadXAASettings(ctx context.Context, tenantID string, ssoID string) (*descope.SSOXAASettingsResponse, error)
+
+	// Load the Cross-App Access (XAA / ID-JAG) trust settings for every SSO configuration of a tenant.
+	//
+	// tenantID is required.
+	LoadAllXAASettings(ctx context.Context, tenantID string) ([]*descope.SSOXAASettingsResponse, error)
+
+	// Delete the Cross-App Access (XAA / ID-JAG) trust settings of a single SSO configuration of a tenant.
+	//
+	// tenantID is required.
+	// ssoID (optional) - pass ssoID when using multi SSO to delete a specific SSO configuration.
+	DeleteXAASettings(ctx context.Context, tenantID string, ssoID string) error
+
 	// Create new SSO configuration (aka multi SSO)
 	// tenantID is required.
 	// ssoID (optional) - the desired SSO configuration id - if not provided, default sso ID id will be generated
@@ -679,6 +801,17 @@ type SSO interface {
 	// tenantID is required.
 	// ssoID (optional) - you can pass ssoID in case using multi SSO and you want to delete specific SSO configuration
 	DeleteSettings(ctx context.Context, tenantID string, ssoID string) error
+
+	// Set the authentication type of a single SSO configuration, leaving its stored SAML/OIDC
+	// settings, mappings and domains untouched.
+	//
+	// tenantID and authType are required.
+	//
+	// authType - descope.SSOAuthTypeNone disables the configuration without deleting it,
+	// descope.SSOAuthTypeSaml / descope.SSOAuthTypeOidc enable it on that protocol with its stored
+	// settings, so re-enabling needs no payload.
+	// ssoID (optional) - pass ssoID when using multi SSO to change a specific SSO configuration.
+	ConfigureAuthType(ctx context.Context, tenantID string, authType descope.SSOAuthType, ssoID string) error
 
 	// *** Deprecated ***
 
@@ -884,14 +1017,29 @@ type Group interface {
 	// Load all groups for a specific tenant id.
 	LoadAllGroups(ctx context.Context, tenantID string) ([]*descope.Group, error)
 
+	// Load all groups for a specific tenant id, scoped to a single SSO configuration.
+	//
+	// ssoID returns only groups that came from the given SSO configuration (the ssoId used at
+	// SCIM provisioning or JIT login). Use the reserved id "default_ssoid" for the tenant's
+	// default SSO configuration; an empty ssoID behaves like LoadAllGroups.
+	LoadAllGroupsWithSSOID(ctx context.Context, tenantID, ssoID string) ([]*descope.Group, error)
+
 	// Load all groups for the provided user IDs or login IDs.
 	//
 	// userIDs have a format of "U2J5ES9S8TkvCgOvcrkpzUgVTEBM" (example), which can be found on the user's JWT.
 	// loginID is how the user identifies when logging in.
 	LoadAllGroupsForMembers(ctx context.Context, tenantID string, userIDs, loginIDs []string) ([]*descope.Group, error)
 
+	// Load all groups for the provided user IDs or login IDs, scoped to a single SSO
+	// configuration (see LoadAllGroupsWithSSOID for the ssoID semantics).
+	LoadAllGroupsForMembersWithSSOID(ctx context.Context, tenantID string, userIDs, loginIDs []string, ssoID string) ([]*descope.Group, error)
+
 	// Load all members of the provided group id.
 	LoadAllGroupMembers(ctx context.Context, tenantID, groupID string) ([]*descope.Group, error)
+
+	// Load all members of the provided group id, returning the group only if it came from the
+	// given SSO configuration (see LoadAllGroupsWithSSOID for the ssoID semantics).
+	LoadAllGroupMembersWithSSOID(ctx context.Context, tenantID, groupID, ssoID string) ([]*descope.Group, error)
 }
 
 // Provides functions for flow and theme management including export and import by ID.
@@ -966,6 +1114,18 @@ type Project interface {
 	// Delete the current project.
 	Delete(ctx context.Context) error
 
+	// Rotates the project signing key. A nil request rotates with the default RS256 algorithm.
+	RotateSignKey(ctx context.Context, req *descope.RotateSignKeyRequest) (*descope.SignKey, error)
+
+	// Creates an additional signing key with the given algorithm (RS384, ES384, ES256 or ML-DSA-44).
+	CreateAdditionalSignKey(ctx context.Context, algorithm string) (*descope.SignKey, error)
+
+	// Revokes the signing key with the given key ID.
+	RevokeSignKey(ctx context.Context, keyID string) error
+
+	// Lists the unrevoked project signing keys, newest first.
+	ListSignKeys(ctx context.Context) ([]*descope.SignKey, error)
+
 	// Exports a snapshot of all the settings and configurations for a project and returns
 	// the raw JSON files response as a map.
 	//
@@ -995,6 +1155,18 @@ type Project interface {
 	// This API is meant to be used via the 'descopecli' command line tool that can be
 	// found at https://github.com/descope/descopecli
 	ImportSnapshot(ctx context.Context, req *descope.ImportSnapshotRequest) error
+
+	// Starts importing a snapshot like ImportSnapshot without waiting for it to finish, and
+	// returns an import ID to pass to GetImportSnapshotProcess.
+	//
+	// Only one import runs per project at a time, so starting another one while an import is
+	// running fails with a conflict. To retry a failed import, send the full snapshot again.
+	ImportSnapshotAsync(ctx context.Context, req *descope.ImportSnapshotRequest) (*descope.ImportSnapshotAsyncResponse, error)
+
+	// Returns the status of an import started with ImportSnapshotAsync and each step that
+	// started. Only the caller that started the import can read its status. Once the status
+	// is completed or failed it can be read only once.
+	GetImportSnapshotProcess(ctx context.Context, importID string) (*descope.ImportSnapshotProcess, error)
 
 	// Validates a snapshot by performing an import dry run and reporting any validation
 	// failures or missing data. This should be called right before ImportSnapshot to
@@ -1159,6 +1331,12 @@ type ThirdPartyApplication interface {
 	// PermissionsScopes: List of permissions scopes.
 	// ScopeClaimMapping: List of scope→claim mapping entries.
 	// JWTBearerSettings: Optional JWT Bearer settings which used to validate external token.
+	// ClientType: Optional client authentication model, "confidential" or "public". If empty on create, the
+	// account's default applies; the created app's ClientType shows which.
+	// ForceDpop: Optional, requires a DPoP proof at the token endpoint. Needs a ClientType.
+	// Agentic: Optional, makes the application a client in the Agentic Identity Hub.
+	// CreatedBy: Optional project user (user ID or login ID) who owns the application; the application stores
+	// that user's display name. Defaults to the caller.
 	//
 	// The argument appRequest.Name must be unique per project.
 	CreateApplication(ctx context.Context, appRequest *descope.ThirdPartyApplicationRequest) (id string, secret string, err error)
@@ -1166,13 +1344,16 @@ type ThirdPartyApplication interface {
 	// Update an existing third party application.
 	//
 	// IMPORTANT: All parameters are required and will override whatever value is currently
-	// set in the existing sso application. Use carefully.
+	// set in the existing sso application. Use carefully. The exceptions are Agentic and CreatedBy:
+	// left unset they keep the stored value; use PatchApplication to turn Agentic off or clear CreatedBy.
 	UpdateApplication(ctx context.Context, appRequest *descope.ThirdPartyApplicationRequest) error
 
 	// Patch an existing third party application.
 	//
-	// ID is required to identify the application to be patched.
-	PatchApplication(ctx context.Context, appRequest *descope.ThirdPartyApplicationRequest) error
+	// ID is required to identify the application to be patched. Every other field is
+	// optional: only the fields that are set are sent, and any field left nil keeps
+	// its current value on the application.
+	PatchApplication(ctx context.Context, appRequest *descope.PatchThirdPartyApplicationRequest) error
 
 	// Delete an existing third party application.
 	//
@@ -1190,11 +1371,35 @@ type ThirdPartyApplication interface {
 	// Get a third party application by the application id.
 	GetApplicationSecret(ctx context.Context, id string) (string, error)
 
+	// Add a new client secret to a third party (inbound) application.
+	// name is a human-readable UI label used to identify the secret; the returned cleartext is the
+	// actual authentication credential and is only exposed here, so store it securely.
+	// expireTime is the secret's expiration as epoch seconds; 0 means the secret never expires.
+	// Returns the new secret's metadata together with its cleartext value.
+	AddApplicationSecret(ctx context.Context, id string, name string, expireTime int32) (meta *descope.ClientSecretMeta, cleartext string, err error)
+
+	// Reveal the cleartext value of a third party application client secret, selecting it by its UI label name.
+	// When secretName is empty the backend returns the application's single secret, or errors if more
+	// than one secret exists.
+	RevealApplicationSecret(ctx context.Context, id string, secretName string) (string, error)
+
+	// Revoke a client secret of a third party application, selecting it by its UI label name.
+	// Returns the metadata of the application's remaining secrets.
+	RevokeApplicationSecret(ctx context.Context, id string, name string) (secrets []*descope.ClientSecretMeta, err error)
+
 	// Rotate the application secret for a third party application by the application id.
 	RotateApplicationSecret(ctx context.Context, id string) (string, error)
 
 	// Load all project third party applications.
 	LoadAllApplications(ctx context.Context, options *descope.ThirdPartyApplicationSearchOptions) ([]*descope.ThirdPartyApplication, int, error)
+
+	// Create a user consent for a third party application, e.g. to migrate consents a user
+	// already granted in another system so they are not asked to consent again.
+	// The request's AppID and UserID are required. The scopes are merged into the user's
+	// existing consent for the same application and tenant, if one exists.
+	// Consents of agentic applications cannot be created.
+	// Returns the resulting consent.
+	CreateConsent(ctx context.Context, request *descope.ThirdPartyApplicationConsentCreateRequest) (*descope.ThirdPartyApplicationConsent, error)
 
 	// Delete a consent for a third party application.
 	// (Note: this will not delete tenant level consents)
@@ -1320,9 +1525,12 @@ type ManagementKey interface {
 	//
 	// The id parameter is used to identify the management key.
 	//
-	// IMPORTANT: All parameters will override whatever values are currently set
+	// The reBac parameter is optional. When nil, the key keeps its current roles. When
+	// non-nil, it replaces the key's roles without rotating the key's secret.
+	//
+	// IMPORTANT: All other parameters will override whatever values are currently set
 	// in the existing management key. Use carefully.
-	Update(ctx context.Context, id, name, description string, permittedIPs []string, status descope.MgmtKeyStatus) (*descope.MgmtKey, error)
+	Update(ctx context.Context, id, name, description string, permittedIPs []string, status descope.MgmtKeyStatus, reBac *descope.MgmtKeyReBac) (*descope.MgmtKey, error)
 
 	// Get a management key by ID.
 	Get(ctx context.Context, id string) (*descope.MgmtKey, error)
@@ -1437,6 +1645,13 @@ type List interface {
 	// Returns true if the text exists in the list, false otherwise.
 	CheckText(ctx context.Context, id string, text string) (bool, error)
 
+	// Check if texts exist in a text list.
+	//
+	// The list must be of type "texts". Up to 100 texts can be checked in a single call.
+	// When matchAll is false, returns true if any of the texts exists in the list.
+	// When matchAll is true, returns true only if all of the texts exist in the list.
+	CheckTexts(ctx context.Context, id string, texts []string, matchAll bool) (bool, error)
+
 	// Clear all data from a list.
 	//
 	// The list metadata (name, description, type) is preserved.
@@ -1520,6 +1735,9 @@ type Management interface {
 
 	// Provides functions for managing JWT templates in a project.
 	JWTTemplate() JWTTemplate
+
+	// Provides functions for managing families (family accounts) in a project.
+	Family() Family
 }
 
 // JWTTemplate provides functions for managing JWT templates in a project.
@@ -1578,4 +1796,86 @@ type ScopeClaimMapping interface {
 	//
 	// IMPORTANT: This action is irreversible. Use carefully.
 	Delete(ctx context.Context) error
+}
+
+// Family provides functions for managing families (family accounts) in a project.
+//
+// A family groups a set of users, e.g. a guardian and their dependents. Regular users are added to
+// and removed from families with User().AddFamilies and User().RemoveFamilies, or by setting
+// FamilyAssociations when creating or updating a user.
+type Family interface {
+	// Create a new family. familyRequest.Name is required. The family ID is generated automatically.
+	//
+	// Returns the created family.
+	Create(ctx context.Context, familyRequest *descope.FamilyRequest) (*descope.Family, error)
+
+	// Create a new family with the given ID. Both the ID and familyRequest.Name are required.
+	//
+	// Returns the created family.
+	CreateWithID(ctx context.Context, id string, familyRequest *descope.FamilyRequest) (*descope.Family, error)
+
+	// Update an existing family.
+	//
+	// Only the fields that are set (non-nil) in the request are updated; everything else is left
+	// as-is. CustomAttributes replaces all of the family's custom attributes, it is not merged.
+	// Returns the updated family.
+	Update(ctx context.Context, id string, familyRequest *descope.UpdateFamilyRequest) (*descope.Family, error)
+
+	// Delete an existing family.
+	//
+	// IMPORTANT: This action is irreversible. Use carefully.
+	Delete(ctx context.Context, id string) error
+
+	// Search families according to the given options.
+	//
+	// Using nil options returns all families.
+	SearchAll(ctx context.Context, options *descope.FamilySearchOptions) ([]*descope.Family, error)
+
+	// Create a dependent (shadow profile) user in a family, i.e. a user with no login
+	// credentials of their own.
+	//
+	// The familyID is required, dependent is optional. See descope.FamilyDependentRequest
+	// for how the login ID is determined. Returns the created user.
+	CreateDependent(ctx context.Context, familyID string, dependent *descope.FamilyDependentRequest) (*descope.UserResponse, error)
+
+	// Delete a dependent user by user ID. The family is inferred from the dependent.
+	//
+	// Regular (non-dependent) family members are removed with User().RemoveFamilies instead.
+	//
+	// IMPORTANT: This action is irreversible. Use carefully.
+	DeleteDependent(ctx context.Context, userID string) error
+
+	// Impersonate a family dependent and return the impersonated session JWT.
+	//
+	// The impersonator (by user ID or login ID) must be a member of the dependent's family and hold
+	// the "Family Impersonate Dependents" permission there. selectedFamily is optional, and when set
+	// scopes the impersonated session to that family (it must be the dependent's family).
+	ImpersonateDependent(ctx context.Context, impersonatorUserIDOrLoginID string, dependentLoginID string, selectedFamily string) (string, error)
+
+	// Stop impersonating a family dependent and return a JWT for the acting user's own session.
+	//
+	// customClaims and refreshDuration are optional.
+	StopImpersonation(ctx context.Context, jwt string, customClaims map[string]any, refreshDuration int32) (string, error)
+
+	// Load the project's family account settings.
+	GetSettings(ctx context.Context) (*descope.FamilySettings, error)
+
+	// Update the project's family account settings.
+	//
+	// Only the fields that are set (non-nil) are updated. Returns the settings after the change.
+	ConfigureSettings(ctx context.Context, settings *descope.FamilySettingsRequest) (*descope.FamilySettings, error)
+
+	// GetCustomAttributes loads all custom attribute definitions configured on the family entity.
+	//
+	// These are distinct from the family-scoped user attributes managed with
+	// User().GetFamilyScopedCustomAttributes.
+	GetCustomAttributes(ctx context.Context) ([]*descope.CustomAttribute, error)
+
+	// CreateCustomAttributes creates custom attribute definitions on the family entity
+	// and returns the full set of family custom attributes after the change.
+	CreateCustomAttributes(ctx context.Context, attributes []*descope.CustomAttribute) ([]*descope.CustomAttribute, error)
+
+	// DeleteCustomAttributes deletes custom attribute definitions from the family entity by name
+	// and returns the full set of family custom attributes after the change.
+	DeleteCustomAttributes(ctx context.Context, names []string) ([]*descope.CustomAttribute, error)
 }

@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/mldsa"
 	"github.com/descope/go-sdk/descope"
 	"github.com/descope/go-sdk/descope/logger"
 	"github.com/descope/go-sdk/descope/tests/mocks"
@@ -61,6 +63,29 @@ func TestEnvVariableManagementKey(t *testing.T) {
 	assert.EqualValues(t, expectedManagementKey, a.config.ManagementKey)
 	assert.NotNil(t, a.Auth)
 	assert.NotNil(t, a.Management)
+}
+
+// A 256-bit JWK with an all-zero key, valid for the SDK's startup checks
+const testJWEKey = `{"kty":"oct","kid":"test-kid","k":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`
+
+func TestEnvVariableJWTEncryptionKeys(t *testing.T) {
+	t.Setenv(descope.EnvironmentVariableJWTEncryptionKeys, testJWEKey)
+	a, err := NewWithConfig(&Config{ProjectID: "a"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{testJWEKey}, a.config.JWTEncryptionKeys)
+}
+
+func TestConfigJWTEncryptionKeysOverrideEnvVariable(t *testing.T) {
+	t.Setenv(descope.EnvironmentVariableJWTEncryptionKeys, "not-a-jwk")
+	a, err := NewWithConfig(&Config{ProjectID: "a", JWTEncryptionKeys: []string{testJWEKey}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{testJWEKey}, a.config.JWTEncryptionKeys)
+}
+
+func TestInvalidJWTEncryptionKeysEnvVariable(t *testing.T) {
+	t.Setenv(descope.EnvironmentVariableJWTEncryptionKeys, "not-a-jwk")
+	_, err := NewWithConfig(&Config{ProjectID: "a"})
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
 }
 
 func TestEnvVariableAuthManagementKey(t *testing.T) {
@@ -219,4 +244,51 @@ func TestDescopeSDKMock(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, updateJWTWithCustomClaimsCalled)
 	assert.EqualValues(t, updateJWTWithCustomClaimsResponse, res)
+}
+
+func TestProtocolVersionHeaderFollowsCachedKeySet(t *testing.T) {
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	require.NoError(t, err)
+	akpKeySet := fmt.Sprintf(`{"keys":[{"kty":"AKP","alg":"ML-DSA-44","kid":"mldsa44","use":"sig","pub":%q}]}`, base64.RawURLEncoding.EncodeToString(mldsaKey.PublicKey().Bytes()))
+	unknownKidToken := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ML-DSA-44","kid":"unknown","typ":"JWT"}`)) + "." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"u"}`)) + "." + base64.RawURLEncoding.EncodeToString([]byte("sig"))
+
+	tests := map[string]struct {
+		publicKey string
+		expected  string
+	}{
+		"no pinned key":        {publicKey: "", expected: "2"},
+		"pinned RS256 key":     {publicKey: `{"kty":"RSA","kid":"k","alg":"RS256","n":"AQAB","e":"AQAB"}`, expected: ""},
+		"pinned unparsable":    {publicKey: "not json", expected: ""},
+		"pinned ML-DSA-44 key": {publicKey: `{"kty":"AKP","kid":"k","alg":"ML-DSA-44","pub":"AA"}`, expected: ""},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(descope.EnvironmentVariablePublicKey, "")
+			var lastHeader http.Header
+			httpClient := mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
+				body := `{}`
+				if strings.Contains(r.URL.Path, "/keys/") {
+					body = akpKeySet
+				} else {
+					lastHeader = r.Header.Clone()
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			a, err := NewWithConfig(&Config{ProjectID: "a", PublicKey: test.publicKey, ManagementKey: "m", DefaultClient: httpClient})
+			require.NoError(t, err)
+			_, _ = a.Auth.OTP().SignUpOrIn(context.Background(), descope.MethodEmail, "a@b.c", nil)
+			require.NotNil(t, lastHeader)
+			assert.Empty(t, lastHeader.Get("x-descope-protocol-version"))
+
+			_, _, _ = a.Auth.ValidateSessionWithToken(context.Background(), unknownKidToken)
+			lastHeader = nil
+			_, _ = a.Auth.OTP().SignUpOrIn(context.Background(), descope.MethodEmail, "a@b.c", nil)
+			require.NotNil(t, lastHeader)
+			assert.Equal(t, test.expected, lastHeader.Get("x-descope-protocol-version"))
+			lastHeader = nil
+			_, _ = a.Management.User().Load(context.Background(), "u")
+			require.NotNil(t, lastHeader)
+			assert.Equal(t, test.expected, lastHeader.Get("x-descope-protocol-version"))
+		})
+	}
 }

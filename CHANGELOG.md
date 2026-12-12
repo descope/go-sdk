@@ -1,5 +1,248 @@
 # Changelog
 
+## [1.43.1](https://github.com/descope/go-sdk/compare/v1.43.0...v1.43.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.43.0 ([#967](https://github.com/descope/go-sdk/issues/967)) ([157a2be](https://github.com/descope/go-sdk/commit/157a2bec3bd36bf9ead6881b91f8397eb1476db3))
+
+## [1.43.0](https://github.com/descope/go-sdk/compare/v1.42.0...v1.43.0) (2026-12-06)
+
+
+### Features
+
+* signing key management: rotate, create additional, revoke, list ([#964](https://github.com/descope/go-sdk/issues/964)) ([1ef8c92](https://github.com/descope/go-sdk/commit/1ef8c929e78b11a37e4e3b5d5ce2c49da706165a))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.42.0 ([#965](https://github.com/descope/go-sdk/issues/965)) ([9789e5c](https://github.com/descope/go-sdk/commit/9789e5c56f141881c1c4808e8b2271fac2c4b089))
+
+## [1.42.0](https://github.com/descope/go-sdk/compare/v1.41.1...v1.42.0) (2026-12-05)
+
+
+### Features
+
+* **auth:** verify ML-DSA-44 session tokens and move to jwx v3 ([#957](https://github.com/descope/go-sdk/issues/957)) ([ec833e5](https://github.com/descope/go-sdk/commit/ec833e5681c997d941d64aad7d9f09a73cf7c852))
+* **mgmt:** agentic flag and createdBy owner on third party applications ([#947](https://github.com/descope/go-sdk/issues/947)) ([ac2a1ce](https://github.com/descope/go-sdk/commit/ac2a1ce895966fbce3d00331f1df3027fc21bc98))
+* **mgmt:** async snapshot import and import status polling ([#952](https://github.com/descope/go-sdk/issues/952)) ([c54b056](https://github.com/descope/go-sdk/commit/c54b056becd7cbdeb4a0d26df2c680fcb3661d7f))
+* **mgmt:** session settings on third party applications ([#951](https://github.com/descope/go-sdk/issues/951)) ([68f7187](https://github.com/descope/go-sdk/commit/68f71879feb127f6f49a5af6a3df90cd290a95b3))
+* **mgmt:** token hook settings on third party applications ([#955](https://github.com/descope/go-sdk/issues/955)) ([1f93f28](https://github.com/descope/go-sdk/commit/1f93f284628e068209ec0e7634735104874f1f3d))
+* **sso:** add accepted audiences to SAML SSO settings ([#944](https://github.com/descope/go-sdk/issues/944)) ([68013fa](https://github.com/descope/go-sdk/commit/68013fa7d8871ae6ab2e5f5c16b40c2724edb009))
+* **sso:** default FGA relations per SSO configuration ([#950](https://github.com/descope/go-sdk/issues/950)) ([b457056](https://github.com/descope/go-sdk/commit/b457056e3fd2f61fe2111e6ee5676b98de7fe033))
+* **sso:** SAML single logout for tenant SSO configurations ([#939](https://github.com/descope/go-sdk/issues/939)) ([6d64311](https://github.com/descope/go-sdk/commit/6d64311e53683cbc969d9f8a292341cc4bc2261c))
+
+
+### Bug Fixes
+
+* **auth:** accept only session tokens in ValidateSession ([#953](https://github.com/descope/go-sdk/issues/953)) ([cd125ad](https://github.com/descope/go-sdk/commit/cd125ad39d2ea4560f788f0bd552b4a3bcc7a32b))
+* **auth:** apply session cookie skip to ML-DSA tokens only ([#960](https://github.com/descope/go-sdk/issues/960)) ([d30ec47](https://github.com/descope/go-sdk/commit/d30ec474bf8a5c287c4133693456b5731fa997fd))
+* **auth:** never set an ML-DSA session token as a cookie ([#959](https://github.com/descope/go-sdk/issues/959)) ([c590647](https://github.com/descope/go-sdk/commit/c5906475447496881d5ccb1a5b4db1cec75e69f1))
+* **auth:** send protocol version only while an ML-DSA key is cached and fall back to v2 keys on a non key set response ([#961](https://github.com/descope/go-sdk/issues/961)) ([427e196](https://github.com/descope/go-sdk/commit/427e196017f35a31a8d24fec99abcdd5b115c2d1))
+* **deps:** update module github.com/descope/go-sdk to v1.41.1 ([#945](https://github.com/descope/go-sdk/issues/945)) ([948833e](https://github.com/descope/go-sdk/commit/948833ea4abc8da17a2b525cc53142a39021b9dc))
+* **sdk:** test untested paths, simplify regex, enforce tls 1.2+ ([#708](https://github.com/descope/go-sdk/issues/708)) ([220b39a](https://github.com/descope/go-sdk/commit/220b39aaed562f76b422286436fd371fa80936f9))
+
+## [1.41.1](https://github.com/descope/go-sdk/compare/v1.41.0...v1.41.1) (2026-11-24)
+
+
+### Bug Fixes
+
+* **auth:** reject session tokens and DPoP proofs that are not in compact serialization ([GHSA-8522-j4cv-7h27](https://github.com/descope/go-sdk/security/advisories/GHSA-8522-j4cv-7h27)) ([3633f6e](https://github.com/descope/go-sdk/commit/3633f6e6d))
+* **deps:** update module github.com/descope/go-sdk to v1.41.0 ([#942](https://github.com/descope/go-sdk/issues/942)) ([35679d1](https://github.com/descope/go-sdk/commit/35679d113d9f68e4661d7c4be426f8b840663f30))
+
+## [1.41.0](https://github.com/descope/go-sdk/compare/v1.40.0...v1.41.0) (2026-11-23)
+
+
+### Features
+
+* optional Strict on tenant and user write requests ([#936](https://github.com/descope/go-sdk/issues/936)) ([b243224](https://github.com/descope/go-sdk/commit/b2432243b790962c5c4b690763c81d3092f2fe40))
+* **tenant:** configure SSO Setup Suite settings on tenant settings ([#940](https://github.com/descope/go-sdk/issues/940)) ([387934a](https://github.com/descope/go-sdk/commit/387934abb27259f875005a1a634c923ae5e5554b))
+
+
+### Bug Fixes
+
+* **auth:** reject refresh tokens used as session tokens ([#937](https://github.com/descope/go-sdk/issues/937)) ([2e7e767](https://github.com/descope/go-sdk/commit/2e7e7671e8163473f3f85cac20906f0991c817a5))
+* **deps:** update module github.com/descope/go-sdk to v1.40.0 ([#933](https://github.com/descope/go-sdk/issues/933)) ([34b886a](https://github.com/descope/go-sdk/commit/34b886aa3ab58078913a9f3cbc2b94419b57542b))
+* omit auth management key when exchanging an access key ([#938](https://github.com/descope/go-sdk/issues/938)) ([da4bec0](https://github.com/descope/go-sdk/commit/da4bec02e4a3d9f9a36de4e48fbb1c33863858ca))
+* report go sdk build version and checksum headers ([#941](https://github.com/descope/go-sdk/issues/941)) ([28f8e7e](https://github.com/descope/go-sdk/commit/28f8e7e79920f9d48a38a64184405cdf3fd75a6d))
+
+## [1.40.0](https://github.com/descope/go-sdk/compare/v1.39.1...v1.40.0) (2026-11-11)
+
+
+### Features
+
+* **auth:** decrypt encrypted (JWE) session tokens ([#916](https://github.com/descope/go-sdk/issues/916)) ([50764b9](https://github.com/descope/go-sdk/commit/50764b956d33f7f787f9ee6af38604e4475af31e))
+* **mgmt:** log out sessions by creation time ([#918](https://github.com/descope/go-sdk/issues/918)) ([a02fe9d](https://github.com/descope/go-sdk/commit/a02fe9d35371bc8922ed58b35875d8f47bfe12b0))
+* **ssoapplication:** add SAML single logout and OIDC logout propagation settings ([#928](https://github.com/descope/go-sdk/issues/928)) ([aeccb3b](https://github.com/descope/go-sdk/commit/aeccb3b512b983a2371c6a9672a6d206839b9c36))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.39.1 ([#929](https://github.com/descope/go-sdk/issues/929)) ([7e29fa0](https://github.com/descope/go-sdk/commit/7e29fa088920dfdf8e7bc9211498362d9761c2f0))
+
+## [1.39.1](https://github.com/descope/go-sdk/compare/v1.39.0...v1.39.1) (2026-11-09)
+
+
+### Bug Fixes
+
+* **auth:** refresh cached signing keys and rate limit unknown kid refetch ([#927](https://github.com/descope/go-sdk/issues/927)) ([2917903](https://github.com/descope/go-sdk/commit/2917903edfa4c6be85172214e906afd55deac693))
+* **deps:** update module github.com/descope/go-sdk to v1.39.0 ([#920](https://github.com/descope/go-sdk/issues/920)) ([77e4450](https://github.com/descope/go-sdk/commit/77e4450987ef7f16bd86648efeadff5adb1fe72e))
+
+## [1.39.0](https://github.com/descope/go-sdk/compare/v1.38.0...v1.39.0) (2026-11-05)
+
+
+### Features
+
+* add create third party application consent to management ([#919](https://github.com/descope/go-sdk/issues/919)) ([e1439c2](https://github.com/descope/go-sdk/commit/e1439c291463f73322626b94d26aaf2b51e336bf))
+* **mgmt:** allow updating management key roles ([#891](https://github.com/descope/go-sdk/issues/891)) ([8fa1b51](https://github.com/descope/go-sdk/commit/8fa1b511a0ac4fa10c343f155ce0987d34d0e77b))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.38.0 ([#878](https://github.com/descope/go-sdk/issues/878)) ([12c8c20](https://github.com/descope/go-sdk/commit/12c8c201d8e147ed5d9b2efa0bdfd93c19020bbd))
+
+## [1.38.0](https://github.com/descope/go-sdk/compare/v1.37.0...v1.38.0) (2026-10-19)
+
+
+### Features
+
+* **lists:** check multiple texts in a text list with CheckTexts ([#875](https://github.com/descope/go-sdk/issues/875)) ([aee2cf1](https://github.com/descope/go-sdk/commit/aee2cf1fac2ce2e844682058dd9b9223903713a4))
+* **user:** expose SCIM/SAML/OIDC provisioning tenant on user responses ([#874](https://github.com/descope/go-sdk/issues/874)) ([90ec550](https://github.com/descope/go-sdk/commit/90ec550e001a0a3b75ad6530a4aba1bf9e508141))
+* **user:** expose the OIDC flag on user responses ([#876](https://github.com/descope/go-sdk/issues/876)) ([7a4293b](https://github.com/descope/go-sdk/commit/7a4293b7c5438324ade4e9e84032f7d1b24ea288))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.37.0 ([#871](https://github.com/descope/go-sdk/issues/871)) ([14a6f9b](https://github.com/descope/go-sdk/commit/14a6f9bda77b4da5d63730b32298e57ad776b162))
+
+## [1.37.0](https://github.com/descope/go-sdk/compare/v1.36.0...v1.37.0) (2026-10-13)
+
+
+### Features
+
+* **sso:** turn off JIT provisioning per SSO configuration ([#870](https://github.com/descope/go-sdk/issues/870)) ([1325286](https://github.com/descope/go-sdk/commit/13252860b7965dd1c36841bfc402807cc231f225))
+* **sso:** usePkce on tenant OIDC SSO settings ([#867](https://github.com/descope/go-sdk/issues/867)) ([bdcf6ef](https://github.com/descope/go-sdk/commit/bdcf6eff3efc33e5e5f85af68314e58bc3b67de5))
+* support lock reason in user search ([#866](https://github.com/descope/go-sdk/issues/866)) ([6368b59](https://github.com/descope/go-sdk/commit/6368b59ab95fe765aee84a049d9b74a1a1b06a93))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.36.0 ([#864](https://github.com/descope/go-sdk/issues/864)) ([90da5d9](https://github.com/descope/go-sdk/commit/90da5d934d51872bcc65fb1aeea134908679c954))
+
+## [1.36.0](https://github.com/descope/go-sdk/compare/v1.35.0...v1.36.0) (2026-10-05)
+
+
+### Features
+
+* add family account management API ([#857](https://github.com/descope/go-sdk/issues/857)) ([62f23fa](https://github.com/descope/go-sdk/commit/62f23fa9b020af6eb414f4d003b58731be93ae0f))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.35.0 ([#861](https://github.com/descope/go-sdk/issues/861)) ([49a8822](https://github.com/descope/go-sdk/commit/49a8822f1a3730d1136d7618ed8dcab9c96b4305))
+* **mgmt:** send only the set fields on an inbound app patch ([#854](https://github.com/descope/go-sdk/issues/854)) ([012d409](https://github.com/descope/go-sdk/commit/012d4098928021f9d9d1eae7eac7a4e07585ccc8))
+* **sso:** allow clearing default SSO roles ([#863](https://github.com/descope/go-sdk/issues/863)) ([b6f9b5a](https://github.com/descope/go-sdk/commit/b6f9b5a383cf9ec62cb49d84466f0b7711410f58))
+
+## [1.35.0](https://github.com/descope/go-sdk/compare/v1.34.0...v1.35.0) (2026-09-29)
+
+
+### Features
+
+* **outbound-app:** add UseDcr and DcrURL fields to OutboundApp ([#860](https://github.com/descope/go-sdk/issues/860)) ([aafaea1](https://github.com/descope/go-sdk/commit/aafaea189c5c8d17d84d02ebaef01ceb5785d6d7))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.34.0 ([#858](https://github.com/descope/go-sdk/issues/858)) ([64d6077](https://github.com/descope/go-sdk/commit/64d6077bd4d4ca424d9f0614e47a7903cf988983))
+
+## [1.34.0](https://github.com/descope/go-sdk/compare/v1.33.0...v1.34.0) (2026-09-27)
+
+
+### Features
+
+* **enchantedlink:** add SMS delivery support ([#852](https://github.com/descope/go-sdk/issues/852)) ([9aa7418](https://github.com/descope/go-sdk/commit/9aa741872aa212f1ff17483430d33c324855b8e3))
+* **sso:** classify an SSO configuration as authentication only ([#855](https://github.com/descope/go-sdk/issues/855)) ([7f57e47](https://github.com/descope/go-sdk/commit/7f57e473120b775f19dc31cfb70705b89bb814c5))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.33.0 ([#847](https://github.com/descope/go-sdk/issues/847)) ([515a501](https://github.com/descope/go-sdk/commit/515a5015629f6840cd984a8854d100334c747838))
+* **mgmt:** support ForceDPoP ([#853](https://github.com/descope/go-sdk/issues/853)) ([d065c94](https://github.com/descope/go-sdk/commit/d065c941dd7b9dc6dffb11143c7493c1744b04c3))
+
+## [1.33.0](https://github.com/descope/go-sdk/compare/v1.32.0...v1.33.0) (2026-09-07)
+
+
+### Features
+
+* **sso:** allow disabling SAML AuthnRequest signing per SSO configuration ([#842](https://github.com/descope/go-sdk/issues/842)) ([1d66ea5](https://github.com/descope/go-sdk/commit/1d66ea527b196e350f549d4ba0ef3a237e65aae3))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.32.0 ([#843](https://github.com/descope/go-sdk/issues/843)) ([e9fb26e](https://github.com/descope/go-sdk/commit/e9fb26e75e9f583f6034b37e42fd7cbfae5156a2))
+* **deps:** update module github.com/stretchr/testify to v1.12.1 ([#846](https://github.com/descope/go-sdk/issues/846)) ([9e91312](https://github.com/descope/go-sdk/commit/9e913126e792558dfe4c339d53632d6f21907518))
+
+## [1.32.0](https://github.com/descope/go-sdk/compare/v1.31.0...v1.32.0) (2026-09-01)
+
+
+### Features
+
+* **mgmt:** add PatchTenant endpoint for partial tenant updates ([#841](https://github.com/descope/go-sdk/issues/841)) ([597ff5a](https://github.com/descope/go-sdk/commit/597ff5a8d45e002306107af13705ecf8baf4c6c6))
+* **xaa:** expose the read-only project-level audience on the XAA load response ([#839](https://github.com/descope/go-sdk/issues/839)) ([ca58dbb](https://github.com/descope/go-sdk/commit/ca58dbb9ee3958d6850739d2c0ac0ace17c93f38))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.31.0 ([#837](https://github.com/descope/go-sdk/issues/837)) ([2474620](https://github.com/descope/go-sdk/commit/247462033ecede4dc2148b18499780ef124060d8))
+
+## [1.31.0](https://github.com/descope/go-sdk/compare/v1.30.0...v1.31.0) (2026-08-24)
+
+
+### Features
+
+* **sso:** add ConfigureAuthType to enable or disable an SSO configuration ([#836](https://github.com/descope/go-sdk/issues/836)) ([679dad3](https://github.com/descope/go-sdk/commit/679dad3874016123bc06aa10850ffc2116892d06))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.30.0 ([#834](https://github.com/descope/go-sdk/issues/834)) ([1eb70cb](https://github.com/descope/go-sdk/commit/1eb70cbe11e1c9131e5869ff36e3d0adccedb4c8))
+
+## [1.30.0](https://github.com/descope/go-sdk/compare/v1.29.1...v1.30.0) (2026-08-21)
+
+
+### Features
+
+* **xaa:** add cross-app access (ID-JAG) tenant config incl. attribute/group mapping ([#832](https://github.com/descope/go-sdk/issues/832)) ([1bf6f14](https://github.com/descope/go-sdk/commit/1bf6f145bd9ebc05140bd7c4b0508c91d320d75d))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.29.1 ([#830](https://github.com/descope/go-sdk/issues/830)) ([922282b](https://github.com/descope/go-sdk/commit/922282bea73f6402e8b745bbb9b7950df103500b))
+* **deps:** update module github.com/stretchr/testify to v1.12.0 ([#833](https://github.com/descope/go-sdk/issues/833)) ([00393da](https://github.com/descope/go-sdk/commit/00393dac4eeb0558b5ff7cd95eb2bbf5ed90c97c))
+
+## [1.29.1](https://github.com/descope/go-sdk/compare/v1.29.0...v1.29.1) (2026-08-15)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.29.0 ([#820](https://github.com/descope/go-sdk/issues/820)) ([d72e55e](https://github.com/descope/go-sdk/commit/d72e55e552c93a379c3785c7799eb06a9795659a))
+* resolve base URL before constructing the HTTP transport ([#829](https://github.com/descope/go-sdk/issues/829)) ([97e79bd](https://github.com/descope/go-sdk/commit/97e79bdd8d00ed0cb2b00fe19a3c950b6a555acd))
+
+## [1.29.0](https://github.com/descope/go-sdk/compare/v1.28.0...v1.29.0) (2026-08-07)
+
+
+### Features
+
+* **auth:** expose tenantSSOID on SSO exchange and rotated refresh JWT on refresh ([#815](https://github.com/descope/go-sdk/issues/815)) ([0d01fd0](https://github.com/descope/go-sdk/commit/0d01fd008c9490592e5a02c9328336eca53f8736))
+* **mgmt:** add RemoveRecoveryCodes user management method ([#818](https://github.com/descope/go-sdk/issues/818)) ([71d73ef](https://github.com/descope/go-sdk/commit/71d73ef9ecf46fab6ef5b28ed694148031190d14))
+* **mgmt:** load external groups scoped to a specific SSO config ([#816](https://github.com/descope/go-sdk/issues/816)) ([82c7cb3](https://github.com/descope/go-sdk/commit/82c7cb3da59e998c3212cfa4f04c535deaebe47b))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.28.0 ([#808](https://github.com/descope/go-sdk/issues/808)) ([474437b](https://github.com/descope/go-sdk/commit/474437bc6540cf81d2147250952bf1d65f228609))
+
 ## [1.28.0](https://github.com/descope/go-sdk/compare/v1.27.0...v1.28.0) (2026-07-21)
 
 

@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -36,6 +37,7 @@ var (
 	Routes = endpoints{
 		version:   "/v1/",
 		versionV2: "/v2/",
+		versionV3: "/v3/",
 		auth: authEndpoints{
 			signInOTP:                    "auth/otp/signin",
 			signUpOTP:                    "auth/otp/signup",
@@ -65,6 +67,7 @@ var (
 			verifyEnchantedLink:          "auth/enchantedlink/verify",
 			getEnchantedLinkSession:      "auth/enchantedlink/pending-session",
 			updateUserEmailEnchantedLink: "auth/enchantedlink/update/email",
+			updateUserPhoneEnchantedLink: "auth/enchantedlink/update/phone",
 			oauthSignUpOrIn:              "auth/oauth/authorize",
 			oauthSignUp:                  "auth/oauth/authorize/signup",
 			oauthSignIn:                  "auth/oauth/authorize/signin",
@@ -88,149 +91,171 @@ var (
 			exchangeAccessKey:            "auth/accesskey/exchange",
 		},
 		mgmt: mgmtEndpoints{
-			license:                                    "mgmt/license",
-			tenantCreate:                               "mgmt/tenant/create",
-			tenantUpdate:                               "mgmt/tenant/update",
-			tenantDelete:                               "mgmt/tenant/delete",
-			tenantLoad:                                 "mgmt/tenant",
-			tenantLoadAll:                              "mgmt/tenant/all",
-			tenantSearchAll:                            "mgmt/tenant/search",
-			tenantSettings:                             "mgmt/tenant/settings",
-			tenantUpdateDefaultRoles:                   "mgmt/tenant/updateDefaultRoles",
-			tenantGenerateSSOConfigurationLink:         "mgmt/tenant/adminlinks/sso/generate",
-			tenantRevokeSSOConfigurationLink:           "mgmt/tenant/adminlinks/sso/revoke",
-			ssoApplicationOIDCCreate:                   "mgmt/sso/idp/app/oidc/create",
-			ssoApplicationSAMLCreate:                   "mgmt/sso/idp/app/saml/create",
-			ssoApplicationWSFedCreate:                  "mgmt/sso/idp/app/wsfed/create",
-			ssoApplicationOIDCUpdate:                   "mgmt/sso/idp/app/oidc/update",
-			ssoApplicationSAMLUpdate:                   "mgmt/sso/idp/app/saml/update",
-			ssoApplicationWSFedUpdate:                  "mgmt/sso/idp/app/wsfed/update",
-			ssoApplicationDelete:                       "mgmt/sso/idp/app/delete",
-			ssoApplicationLoad:                         "mgmt/sso/idp/app/load",
-			ssoApplicationLoadAll:                      "mgmt/sso/idp/apps/load",
-			ssoApplicationSecret:                       "mgmt/sso/idp/app/secret",
-			ssoApplicationRotate:                       "mgmt/sso/idp/app/rotate",
-			ssoApplicationCreateCustomAttributes:       "mgmt/sso/idp/app/customattribute/create",
-			ssoApplicationDeleteCustomAttributes:       "mgmt/sso/idp/app/customattribute/delete",
-			ssoApplicationCustomAttributes:             "mgmt/sso/idp/app/customattributes",
-			userCreate:                                 "mgmt/user/create",
-			testUserCreate:                             "mgmt/user/create/test",
-			userCreateBatch:                            "mgmt/user/create/batch",
-			userUpdate:                                 "mgmt/user/update",
-			userPatch:                                  "mgmt/user/patch",
-			userPatchBatch:                             "mgmt/user/patch/batch",
-			userDelete:                                 "mgmt/user/delete",
-			userDeleteBatch:                            "mgmt/user/delete/batch",
-			userDeleteAllTestUsers:                     "mgmt/user/test/delete/all",
-			userImport:                                 "mgmt/user/import",
-			userLoad:                                   "mgmt/user",
-			usersLoad:                                  "mgmt/users/load",
-			userSearchAll:                              "mgmt/user/search",
-			testUserSearchAll:                          "mgmt/user/search/test",
-			userUpdateStatus:                           "mgmt/user/update/status",
-			userUpdateLoginID:                          "mgmt/user/update/loginid",
-			userUpdateEmail:                            "mgmt/user/update/email",
-			userUpdatePhone:                            "mgmt/user/update/phone",
-			userUpdateRecoveryEmail:                    "mgmt/user/update/recovery/email",
-			userUpdateRecoveryPhone:                    "mgmt/user/update/recovery/phone",
-			userCustomAttributes:                       "mgmt/user/customattributes",
-			userCustomAttributeCreate:                  "mgmt/user/customattribute/create",
-			userCustomAttributeDelete:                  "mgmt/user/customattribute/delete",
-			userUpdateName:                             "mgmt/user/update/name",
-			userUpdatePicture:                          "mgmt/user/update/picture",
-			userUpdateCustomAttribute:                  "mgmt/user/update/customAttribute",
-			userAddTenant:                              "mgmt/user/update/tenant/add",
-			userRemoveTenant:                           "mgmt/user/update/tenant/remove",
-			userSetRole:                                "mgmt/user/update/role/set",
-			userAddRole:                                "mgmt/user/update/role/add",
-			userRemoveRole:                             "mgmt/user/update/role/remove",
-			userAddSsoApps:                             "mgmt/user/update/ssoapp/add",
-			userSetSsoApps:                             "mgmt/user/update/ssoapp/set",
-			userRemoveSsoApps:                          "mgmt/user/update/ssoapp/remove",
-			userSetPassword:                            "mgmt/user/password/set",
-			userSetTemporaryPassword:                   "mgmt/user/password/set/temporary",
-			userSetActivePassword:                      "mgmt/user/password/set/active",
-			userExpirePassword:                         "mgmt/user/password/expire",
-			userRemoveAllPasskeys:                      "mgmt/user/passkeys/delete",
-			userRemovePasskey:                          "mgmt/user/passkey/delete",
-			userListPasskeys:                           "mgmt/user/passkeys/list",
-			userRemoveTOTPSeed:                         "mgmt/user/totp/delete",
-			userListTrustedDevices:                     "mgmt/user/trusteddevices/list",
-			userRemoveTrustedDevices:                   "mgmt/user/trusteddevices/remove",
-			userGetProviderToken:                       "mgmt/user/provider/token",
-			userLogoutAllDevices:                       "mgmt/user/logout",
-			userGenerateOTPForTest:                     "mgmt/tests/generate/otp",
-			userGenerateMagicLinkForTest:               "mgmt/tests/generate/magiclink",
-			userGenerateEnchantedLinkForTest:           "mgmt/tests/generate/enchantedlink",
-			userCreateSigninEmbeddedLink:               "mgmt/user/signin/embeddedlink",
-			userCreateSignUpEmbeddedLink:               "mgmt/user/signup/embeddedlink",
-			userHistory:                                "mgmt/user/history",
-			accessKeyCreate:                            "mgmt/accesskey/create",
-			accessKeyLoad:                              "mgmt/accesskey",
-			accessKeySearchAll:                         "mgmt/accesskey/search",
-			accessKeyUpdate:                            "mgmt/accesskey/update",
-			accessKeyDeactivate:                        "mgmt/accesskey/deactivate",
-			accessKeyDeactivateBatch:                   "mgmt/accesskey/deactivate/batch",
-			accessKeyActivate:                          "mgmt/accesskey/activate",
-			accessKeyActivateBatch:                     "mgmt/accesskey/activate/batch",
-			accessKeyDelete:                            "mgmt/accesskey/delete",
-			accessKeyDeleteBatch:                       "mgmt/accesskey/delete/batch",
-			accessKeyRotate:                            "mgmt/accesskey/rotate",
-			ssoSettings:                                "mgmt/sso/settings",
-			ssoLoadSettings:                            "mgmt/sso/settings",     // v2 only
-			ssoLoadAllSettings:                         "mgmt/sso/settings/all", // v2 only
-			ssoSettingsNew:                             "mgmt/sso/settings/new",
-			ssoSAMLSettings:                            "mgmt/sso/saml",
-			ssoSAMLSettingsByMetadata:                  "mgmt/sso/saml/metadata",
-			ssoRedirectURL:                             "mgmt/sso/redirect",
-			ssoOIDCSettings:                            "mgmt/sso/oidc",
-			ssoMetadata:                                "mgmt/sso/metadata",
-			ssoMapping:                                 "mgmt/sso/mapping",
-			ssoRecalculateMappings:                     "mgmt/sso/recalculate-mappings",
-			passwordSettings:                           "mgmt/password/settings",
-			updateJWT:                                  "mgmt/jwt/update",
-			impersonate:                                "mgmt/impersonate",
-			impersonateStepup:                          "mgmt/impersonate/stepup",
-			stopImpersonation:                          "mgmt/stop/impersonation",
-			mgmtSignIn:                                 "mgmt/auth/signin",
-			mgmtSignUp:                                 "mgmt/auth/signup",
-			mgmtSignUpOrIn:                             "mgmt/auth/signup-in",
-			anonymous:                                  "mgmt/auth/anonymous",
-			permissionCreate:                           "mgmt/permission/create",
-			permissionCreateBatch:                      "mgmt/permission/create/batch",
-			permissionUpdate:                           "mgmt/permission/update",
-			permissionUpdateBatch:                      "mgmt/permission/update/batch",
-			permissionDelete:                           "mgmt/permission/delete",
-			permissionDeleteBatch:                      "mgmt/permission/delete/batch",
-			permissionLoadAll:                          "mgmt/permission/all",
-			roleCreate:                                 "mgmt/role/create",
-			roleCreateBatch:                            "mgmt/role/create/batch",
-			roleUpdate:                                 "mgmt/role/update",
-			roleUpdateBatch:                            "mgmt/role/update/batch",
-			roleDelete:                                 "mgmt/role/delete",
-			roleDeleteBatch:                            "mgmt/role/delete/batch",
-			roleLoadAll:                                "mgmt/role/all",
-			roleSearch:                                 "mgmt/role/search",
-			groupLoadAllGroups:                         "mgmt/group/all",
-			groupLoadAllGroupsForMember:                "mgmt/group/member/all",
-			groupLoadAllGroupMembers:                   "mgmt/group/members",
-			runManagementFlow:                          "mgmt/flow/run",
-			runManagementFlowAsync:                     "mgmt/flow/async/run",
-			getManagementFlowAsyncResult:               "mgmt/flow/async/result",
-			listFlows:                                  "mgmt/flow/list",
-			deleteFlows:                                "mgmt/flow/delete",
-			flowExport:                                 "mgmt/flow/export",
-			flowImport:                                 "mgmt/flow/import",
-			themeExport:                                "mgmt/theme/export",
-			themeImport:                                "mgmt/theme/import",
-			projectsList:                               "mgmt/projects/list",
-			projectClone:                               "mgmt/project/clone",
-			projectUpdateName:                          "mgmt/project/update/name",
-			projectUpdateTags:                          "mgmt/project/update/tags",
-			projectDelete:                              "mgmt/project/delete",
-			projectExportSnapshot:                      "mgmt/project/snapshot/export",
-			projectImportSnapshot:                      "mgmt/project/snapshot/import",
-			projectValidateSnapshot:                    "mgmt/project/snapshot/validate",
+			license:                               "mgmt/license",
+			tenantCreate:                          "mgmt/tenant/create",
+			tenantUpdate:                          "mgmt/tenant/update",
+			tenantPatch:                           "mgmt/tenant/patch",
+			tenantDelete:                          "mgmt/tenant/delete",
+			tenantLoad:                            "mgmt/tenant",
+			tenantLoadAll:                         "mgmt/tenant/all",
+			tenantSearchAll:                       "mgmt/tenant/search",
+			tenantSettings:                        "mgmt/tenant/settings",
+			tenantUpdateDefaultRoles:              "mgmt/tenant/updateDefaultRoles",
+			tenantGenerateSSOConfigurationLink:    "mgmt/tenant/adminlinks/sso/generate",
+			tenantRevokeSSOConfigurationLink:      "mgmt/tenant/adminlinks/sso/revoke",
+			ssoApplicationOIDCCreate:              "mgmt/sso/idp/app/oidc/create",
+			ssoApplicationSAMLCreate:              "mgmt/sso/idp/app/saml/create",
+			ssoApplicationWSFedCreate:             "mgmt/sso/idp/app/wsfed/create",
+			ssoApplicationOIDCUpdate:              "mgmt/sso/idp/app/oidc/update",
+			ssoApplicationSAMLUpdate:              "mgmt/sso/idp/app/saml/update",
+			ssoApplicationWSFedUpdate:             "mgmt/sso/idp/app/wsfed/update",
+			ssoApplicationDelete:                  "mgmt/sso/idp/app/delete",
+			ssoApplicationLoad:                    "mgmt/sso/idp/app/load",
+			ssoApplicationLoadAll:                 "mgmt/sso/idp/apps/load",
+			ssoApplicationSecret:                  "mgmt/sso/idp/app/secret",
+			ssoApplicationSecretAdd:               "mgmt/sso/idp/app/secret/add",
+			ssoApplicationSecretRevoke:            "mgmt/sso/idp/app/secret/revoke",
+			ssoApplicationRotate:                  "mgmt/sso/idp/app/rotate",
+			ssoApplicationCreateCustomAttributes:  "mgmt/sso/idp/app/customattribute/create",
+			ssoApplicationDeleteCustomAttributes:  "mgmt/sso/idp/app/customattribute/delete",
+			ssoApplicationCustomAttributes:        "mgmt/sso/idp/app/customattributes",
+			userCreate:                            "mgmt/user/create",
+			testUserCreate:                        "mgmt/user/create/test",
+			userCreateBatch:                       "mgmt/user/create/batch",
+			userUpdate:                            "mgmt/user/update",
+			userPatch:                             "mgmt/user/patch",
+			userPatchBatch:                        "mgmt/user/patch/batch",
+			userDelete:                            "mgmt/user/delete",
+			userDeleteBatch:                       "mgmt/user/delete/batch",
+			userDeleteAllTestUsers:                "mgmt/user/test/delete/all",
+			userImport:                            "mgmt/user/import",
+			userLoad:                              "mgmt/user",
+			usersLoad:                             "mgmt/users/load",
+			userSearchAll:                         "mgmt/user/search",
+			testUserSearchAll:                     "mgmt/user/search/test",
+			userUpdateStatus:                      "mgmt/user/update/status",
+			userUpdateLoginID:                     "mgmt/user/update/loginid",
+			userUpdateEmail:                       "mgmt/user/update/email",
+			userUpdatePhone:                       "mgmt/user/update/phone",
+			userUpdateRecoveryEmail:               "mgmt/user/update/recovery/email",
+			userUpdateRecoveryPhone:               "mgmt/user/update/recovery/phone",
+			userCustomAttributes:                  "mgmt/user/customattributes",
+			userCustomAttributeCreate:             "mgmt/user/customattribute/create",
+			userCustomAttributeDelete:             "mgmt/user/customattribute/delete",
+			userUpdateName:                        "mgmt/user/update/name",
+			userUpdatePicture:                     "mgmt/user/update/picture",
+			userUpdateCustomAttribute:             "mgmt/user/update/customAttribute",
+			userAddTenant:                         "mgmt/user/update/tenant/add",
+			userRemoveTenant:                      "mgmt/user/update/tenant/remove",
+			userAddFamilies:                       "mgmt/user/update/family/add",
+			userRemoveFamilies:                    "mgmt/user/update/family/remove",
+			userFamilyScopedCustomAttributes:      "mgmt/user/families/customattributes",
+			userFamilyScopedCustomAttributeCreate: "mgmt/user/families/customattribute/create",
+			userFamilyScopedCustomAttributeDelete: "mgmt/user/families/customattribute/delete",
+			userSetRole:                           "mgmt/user/update/role/set",
+			userAddRole:                           "mgmt/user/update/role/add",
+			userRemoveRole:                        "mgmt/user/update/role/remove",
+			userAddSsoApps:                        "mgmt/user/update/ssoapp/add",
+			userSetSsoApps:                        "mgmt/user/update/ssoapp/set",
+			userRemoveSsoApps:                     "mgmt/user/update/ssoapp/remove",
+			userSetPassword:                       "mgmt/user/password/set",
+			userSetTemporaryPassword:              "mgmt/user/password/set/temporary",
+			userSetActivePassword:                 "mgmt/user/password/set/active",
+			userExpirePassword:                    "mgmt/user/password/expire",
+			userRemoveAllPasskeys:                 "mgmt/user/passkeys/delete",
+			userRemovePasskey:                     "mgmt/user/passkey/delete",
+			userListPasskeys:                      "mgmt/user/passkeys/list",
+			userRemoveTOTPSeed:                    "mgmt/user/totp/delete",
+			userRemoveRecoveryCodes:               "mgmt/user/recovery-codes/delete",
+			userListTrustedDevices:                "mgmt/user/trusteddevices/list",
+			userRemoveTrustedDevices:              "mgmt/user/trusteddevices/remove",
+			userGetProviderToken:                  "mgmt/user/provider/token",
+			userLogoutAllDevices:                  "mgmt/user/logout",
+			userLogoutSessions:                    "mgmt/user/logout/sessions",
+			userLogoutSessionsList:                "mgmt/user/logout/sessions/list",
+			userLogoutSessionsDelete:              "mgmt/user/logout/sessions/delete",
+			userGenerateOTPForTest:                "mgmt/tests/generate/otp",
+			userGenerateMagicLinkForTest:          "mgmt/tests/generate/magiclink",
+			userGenerateEnchantedLinkForTest:      "mgmt/tests/generate/enchantedlink",
+			userCreateSigninEmbeddedLink:          "mgmt/user/signin/embeddedlink",
+			userCreateSignUpEmbeddedLink:          "mgmt/user/signup/embeddedlink",
+			userHistory:                           "mgmt/user/history",
+			accessKeyCreate:                       "mgmt/accesskey/create",
+			accessKeyLoad:                         "mgmt/accesskey",
+			accessKeySearchAll:                    "mgmt/accesskey/search",
+			accessKeyUpdate:                       "mgmt/accesskey/update",
+			accessKeyDeactivate:                   "mgmt/accesskey/deactivate",
+			accessKeyDeactivateBatch:              "mgmt/accesskey/deactivate/batch",
+			accessKeyActivate:                     "mgmt/accesskey/activate",
+			accessKeyActivateBatch:                "mgmt/accesskey/activate/batch",
+			accessKeyDelete:                       "mgmt/accesskey/delete",
+			accessKeyDeleteBatch:                  "mgmt/accesskey/delete/batch",
+			accessKeyRotate:                       "mgmt/accesskey/rotate",
+			ssoSettings:                           "mgmt/sso/settings",
+			ssoLoadSettings:                       "mgmt/sso/settings",     // v2 only
+			ssoLoadAllSettings:                    "mgmt/sso/settings/all", // v2 only
+			ssoSettingsNew:                        "mgmt/sso/settings/new",
+			ssoAuthType:                           "mgmt/sso/settings/authtype",
+			ssoSAMLSettings:                       "mgmt/sso/saml",
+			ssoSAMLSettingsByMetadata:             "mgmt/sso/saml/metadata",
+			ssoRedirectURL:                        "mgmt/sso/redirect",
+			ssoOIDCSettings:                       "mgmt/sso/oidc",
+			ssoXAASettings:                        "mgmt/sso/xaa/settings",
+			ssoXAALoadAllSettings:                 "mgmt/sso/xaa/settings/all",
+			ssoMetadata:                           "mgmt/sso/metadata",
+			ssoMapping:                            "mgmt/sso/mapping",
+			ssoRecalculateMappings:                "mgmt/sso/recalculate-mappings",
+			passwordSettings:                      "mgmt/password/settings",
+			updateJWT:                             "mgmt/jwt/update",
+			impersonate:                           "mgmt/impersonate",
+			impersonateStepup:                     "mgmt/impersonate/stepup",
+			stopImpersonation:                     "mgmt/stop/impersonation",
+			mgmtSignIn:                            "mgmt/auth/signin",
+			mgmtSignUp:                            "mgmt/auth/signup",
+			mgmtSignUpOrIn:                        "mgmt/auth/signup-in",
+			anonymous:                             "mgmt/auth/anonymous",
+			permissionCreate:                      "mgmt/permission/create",
+			permissionCreateBatch:                 "mgmt/permission/create/batch",
+			permissionUpdate:                      "mgmt/permission/update",
+			permissionUpdateBatch:                 "mgmt/permission/update/batch",
+			permissionDelete:                      "mgmt/permission/delete",
+			permissionDeleteBatch:                 "mgmt/permission/delete/batch",
+			permissionLoadAll:                     "mgmt/permission/all",
+			roleCreate:                            "mgmt/role/create",
+			roleCreateBatch:                       "mgmt/role/create/batch",
+			roleUpdate:                            "mgmt/role/update",
+			roleUpdateBatch:                       "mgmt/role/update/batch",
+			roleDelete:                            "mgmt/role/delete",
+			roleDeleteBatch:                       "mgmt/role/delete/batch",
+			roleLoadAll:                           "mgmt/role/all",
+			roleSearch:                            "mgmt/role/search",
+			groupLoadAllGroups:                    "mgmt/group/all",
+			groupLoadAllGroupsForMember:           "mgmt/group/member/all",
+			groupLoadAllGroupMembers:              "mgmt/group/members",
+			runManagementFlow:                     "mgmt/flow/run",
+			runManagementFlowAsync:                "mgmt/flow/async/run",
+			getManagementFlowAsyncResult:          "mgmt/flow/async/result",
+			listFlows:                             "mgmt/flow/list",
+			deleteFlows:                           "mgmt/flow/delete",
+			flowExport:                            "mgmt/flow/export",
+			flowImport:                            "mgmt/flow/import",
+			themeExport:                           "mgmt/theme/export",
+			themeImport:                           "mgmt/theme/import",
+			projectsList:                          "mgmt/projects/list",
+			projectClone:                          "mgmt/project/clone",
+			projectUpdateName:                     "mgmt/project/update/name",
+			projectUpdateTags:                     "mgmt/project/update/tags",
+			projectDelete:                         "mgmt/project/delete",
+			projectExportSnapshot:                 "mgmt/project/snapshot/export",
+			projectImportSnapshot:                 "mgmt/project/snapshot/import",
+			projectImportAsync:                    "mgmt/project/snapshot/import/async",
+			projectValidateSnapshot:               "mgmt/project/snapshot/validate",
+
+			projectSignKeyRotate: "mgmt/project/signkey/rotate",
+			projectSignKeyAdd:    "mgmt/project/signkey/additional/create",
+			projectSignKeyRevoke: "mgmt/project/signkey/revoke",
+			projectSignKeyList:   "mgmt/project/signkey/all",
+
 			auditSearch:                                "mgmt/audit/search",
 			auditCreate:                                "mgmt/audit/event",
 			analyticsSearch:                            "mgmt/analytics/search",
@@ -288,7 +313,10 @@ var (
 			thirdPartyApplicationLoad:                  "mgmt/thirdparty/app/load",
 			thirdPartyApplicationLoadAll:               "mgmt/thirdparty/apps/load",
 			thirdPartyApplicationSecret:                "mgmt/thirdparty/app/secret",
+			thirdPartyApplicationSecretAdd:             "mgmt/thirdparty/app/secret/add",
+			thirdPartyApplicationSecretRevoke:          "mgmt/thirdparty/app/secret/revoke",
 			thirdPartyApplicationRotate:                "mgmt/thirdparty/app/rotate",
+			thirdPartyApplicationConsentCreate:         "mgmt/thirdparty/consents/create",
 			thirdPartyApplicationConsentDelete:         "mgmt/thirdparty/consents/delete",
 			thirdPartyApplicationTenantConsentDelete:   "mgmt/thirdparty/consents/delete/tenant",
 			thirdPartyApplicationConsentsSearch:        "mgmt/thirdparty/consents/search",
@@ -334,6 +362,18 @@ var (
 			scopeClaimMappingGet:                       "mgmt/scopeClaimMapping/get",
 			scopeClaimMappingSet:                       "mgmt/scopeClaimMapping/set",
 			scopeClaimMappingDelete:                    "mgmt/scopeClaimMapping/delete",
+			familyCreate:                               "mgmt/family/create",
+			familyUpdate:                               "mgmt/family/update",
+			familyDelete:                               "mgmt/family/delete",
+			familySearch:                               "mgmt/family/search",
+			familyDependentCreate:                      "mgmt/family/dependent/create",
+			familyDependentDelete:                      "mgmt/family/dependent/delete",
+			familyImpersonate:                          "mgmt/family/impersonate",
+			familyStopImpersonation:                    "mgmt/family/impersonate/stop",
+			familySettings:                             "mgmt/family/settings",
+			familyCustomAttributes:                     "mgmt/family/customattributes",
+			familyCustomAttributeCreate:                "mgmt/family/customattribute/create",
+			familyCustomAttributeDelete:                "mgmt/family/customattribute/delete",
 		},
 		logout:       "auth/logout",
 		logoutAll:    "auth/logoutall",
@@ -351,6 +391,7 @@ var (
 type endpoints struct {
 	version      string
 	versionV2    string
+	versionV3    string
 	auth         authEndpoints
 	mgmt         mgmtEndpoints
 	logout       string
@@ -392,6 +433,7 @@ type authEndpoints struct {
 	verifyEnchantedLink          string
 	getEnchantedLinkSession      string
 	updateUserEmailEnchantedLink string
+	updateUserPhoneEnchantedLink string
 	oauthSignUpOrIn              string
 	oauthSignUp                  string
 	oauthSignIn                  string
@@ -419,6 +461,7 @@ type mgmtEndpoints struct {
 	license                  string
 	tenantCreate             string
 	tenantUpdate             string
+	tenantPatch              string
 	tenantDelete             string
 	tenantLoad               string
 	tenantLoadAll            string
@@ -429,17 +472,19 @@ type mgmtEndpoints struct {
 	tenantGenerateSSOConfigurationLink string
 	tenantRevokeSSOConfigurationLink   string
 
-	ssoApplicationOIDCCreate  string
-	ssoApplicationSAMLCreate  string
-	ssoApplicationWSFedCreate string
-	ssoApplicationOIDCUpdate  string
-	ssoApplicationSAMLUpdate  string
-	ssoApplicationWSFedUpdate string
-	ssoApplicationDelete      string
-	ssoApplicationLoad        string
-	ssoApplicationLoadAll     string
-	ssoApplicationSecret      string
-	ssoApplicationRotate      string
+	ssoApplicationOIDCCreate   string
+	ssoApplicationSAMLCreate   string
+	ssoApplicationWSFedCreate  string
+	ssoApplicationOIDCUpdate   string
+	ssoApplicationSAMLUpdate   string
+	ssoApplicationWSFedUpdate  string
+	ssoApplicationDelete       string
+	ssoApplicationLoad         string
+	ssoApplicationLoadAll      string
+	ssoApplicationSecret       string
+	ssoApplicationSecretAdd    string
+	ssoApplicationSecretRevoke string
+	ssoApplicationRotate       string
 
 	ssoApplicationCreateCustomAttributes string
 	ssoApplicationDeleteCustomAttributes string
@@ -484,8 +529,12 @@ type mgmtEndpoints struct {
 	userRemovePasskey         string
 	userListPasskeys          string
 	userRemoveTOTPSeed        string
+	userRemoveRecoveryCodes   string
 	userGetProviderToken      string
 	userLogoutAllDevices      string
+	userLogoutSessions        string
+	userLogoutSessionsList    string
+	userLogoutSessionsDelete  string
 	userAddSsoApps            string
 	userSetSsoApps            string
 	userRemoveSsoApps         string
@@ -521,10 +570,13 @@ type mgmtEndpoints struct {
 	ssoLoadSettings           string
 	ssoLoadAllSettings        string
 	ssoSettingsNew            string
+	ssoAuthType               string
 	ssoSAMLSettings           string
 	ssoSAMLSettingsByMetadata string
 	ssoRedirectURL            string
 	ssoOIDCSettings           string
+	ssoXAASettings            string
+	ssoXAALoadAllSettings     string
 	ssoRecalculateMappings    string
 	updateJWT                 string
 	impersonate               string
@@ -575,7 +627,13 @@ type mgmtEndpoints struct {
 	projectDelete           string
 	projectExportSnapshot   string
 	projectImportSnapshot   string
+	projectImportAsync      string
 	projectValidateSnapshot string
+
+	projectSignKeyRotate string
+	projectSignKeyAdd    string
+	projectSignKeyRevoke string
+	projectSignKeyList   string
 
 	auditSearch        string
 	auditCreate        string
@@ -638,7 +696,10 @@ type mgmtEndpoints struct {
 	thirdPartyApplicationLoad                string
 	thirdPartyApplicationLoadAll             string
 	thirdPartyApplicationSecret              string
+	thirdPartyApplicationSecretAdd           string
+	thirdPartyApplicationSecretRevoke        string
 	thirdPartyApplicationRotate              string
+	thirdPartyApplicationConsentCreate       string
 	thirdPartyApplicationConsentDelete       string
 	thirdPartyApplicationTenantConsentDelete string
 	thirdPartyApplicationConsentsSearch      string
@@ -690,6 +751,25 @@ type mgmtEndpoints struct {
 	scopeClaimMappingGet    string
 	scopeClaimMappingSet    string
 	scopeClaimMappingDelete string
+
+	userAddFamilies                       string
+	userRemoveFamilies                    string
+	userFamilyScopedCustomAttributes      string
+	userFamilyScopedCustomAttributeCreate string
+	userFamilyScopedCustomAttributeDelete string
+
+	familyCreate                string
+	familyUpdate                string
+	familyDelete                string
+	familySearch                string
+	familyDependentCreate       string
+	familyDependentDelete       string
+	familyImpersonate           string
+	familyStopImpersonation     string
+	familySettings              string
+	familyCustomAttributes      string
+	familyCustomAttributeCreate string
+	familyCustomAttributeDelete string
 }
 
 func (e *endpoints) SignInOTP() string {
@@ -796,6 +876,10 @@ func (e *endpoints) UpdateUserEmailEnchantedlink() string {
 	return path.Join(e.version, e.auth.updateUserEmailEnchantedLink)
 }
 
+func (e *endpoints) UpdateUserPhoneEnchantedlink() string {
+	return path.Join(e.version, e.auth.updateUserPhoneEnchantedLink)
+}
+
 func (e *endpoints) VerifyEnchantedLink() string {
 	return path.Join(e.version, e.auth.verifyEnchantedLink)
 }
@@ -894,6 +978,10 @@ func (e *endpoints) GetKeys() string {
 	return path.Join(e.versionV2, e.keys)
 }
 
+func (e *endpoints) GetKeysV3() string {
+	return path.Join(e.versionV3, e.keys)
+}
+
 func (e *endpoints) RefreshToken() string {
 	return path.Join(e.version, e.refresh)
 }
@@ -928,6 +1016,10 @@ func (e *endpoints) ManagementTenantCreate() string {
 
 func (e *endpoints) ManagementTenantUpdate() string {
 	return path.Join(e.version, e.mgmt.tenantUpdate)
+}
+
+func (e *endpoints) ManagementTenantPatch() string {
+	return path.Join(e.version, e.mgmt.tenantPatch)
 }
 
 func (e *endpoints) ManagementTenantDelete() string {
@@ -1000,6 +1092,14 @@ func (e *endpoints) ManagementSSOApplicationLoadAll() string {
 
 func (e *endpoints) ManagementSSOApplicationSecret() string {
 	return path.Join(e.version, e.mgmt.ssoApplicationSecret)
+}
+
+func (e *endpoints) ManagementSSOApplicationSecretAdd() string {
+	return path.Join(e.version, e.mgmt.ssoApplicationSecretAdd)
+}
+
+func (e *endpoints) ManagementSSOApplicationSecretRevoke() string {
+	return path.Join(e.version, e.mgmt.ssoApplicationSecretRevoke)
 }
 
 func (e *endpoints) ManagementSSOApplicationRotate() string {
@@ -1129,6 +1229,26 @@ func (e *endpoints) ManagementUserRemoveTenant() string {
 	return path.Join(e.version, e.mgmt.userRemoveTenant)
 }
 
+func (e *endpoints) ManagementUserAddFamilies() string {
+	return path.Join(e.version, e.mgmt.userAddFamilies)
+}
+
+func (e *endpoints) ManagementUserRemoveFamilies() string {
+	return path.Join(e.version, e.mgmt.userRemoveFamilies)
+}
+
+func (e *endpoints) ManagementUserFamilyScopedCustomAttributes() string {
+	return path.Join(e.version, e.mgmt.userFamilyScopedCustomAttributes)
+}
+
+func (e *endpoints) ManagementUserFamilyScopedCustomAttributeCreate() string {
+	return path.Join(e.version, e.mgmt.userFamilyScopedCustomAttributeCreate)
+}
+
+func (e *endpoints) ManagementUserFamilyScopedCustomAttributeDelete() string {
+	return path.Join(e.version, e.mgmt.userFamilyScopedCustomAttributeDelete)
+}
+
 func (e *endpoints) ManagementUserSetRole() string {
 	return path.Join(e.version, e.mgmt.userSetRole)
 }
@@ -1186,6 +1306,10 @@ func (e *endpoints) ManagementUserRemoveTOTPSeed() string {
 	return path.Join(e.version, e.mgmt.userRemoveTOTPSeed)
 }
 
+func (e *endpoints) ManagementUserRemoveRecoveryCodes() string {
+	return path.Join(e.version, e.mgmt.userRemoveRecoveryCodes)
+}
+
 func (e *endpoints) ManagementUserListTrustedDevices() string {
 	return path.Join(e.version, e.mgmt.userListTrustedDevices)
 }
@@ -1200,6 +1324,18 @@ func (e *endpoints) ManagementUserGetProviderToken() string {
 
 func (e *endpoints) ManagementUserLogoutAllDevices() string {
 	return path.Join(e.version, e.mgmt.userLogoutAllDevices)
+}
+
+func (e *endpoints) ManagementUserLogoutSessions() string {
+	return path.Join(e.version, e.mgmt.userLogoutSessions)
+}
+
+func (e *endpoints) ManagementUserLogoutSessionsList() string {
+	return path.Join(e.version, e.mgmt.userLogoutSessionsList)
+}
+
+func (e *endpoints) ManagementUserLogoutSessionsDelete() string {
+	return path.Join(e.version, e.mgmt.userLogoutSessionsDelete)
 }
 
 func (e *endpoints) ManagementUserGenerateOTPForTest() string {
@@ -1274,6 +1410,10 @@ func (e *endpoints) ManagementNewSSOSettings() string {
 	return path.Join(e.version, e.mgmt.ssoSettingsNew)
 }
 
+func (e *endpoints) ManagementSSOAuthType() string {
+	return path.Join(e.version, e.mgmt.ssoAuthType)
+}
+
 func (e *endpoints) ManagementSSOSAMLSettings() string {
 	return path.Join(e.version, e.mgmt.ssoSAMLSettings)
 }
@@ -1288,6 +1428,14 @@ func (e *endpoints) ManagementSSORedirectURL() string {
 
 func (e *endpoints) ManagementSSOOIDCSettings() string {
 	return path.Join(e.version, e.mgmt.ssoOIDCSettings)
+}
+
+func (e *endpoints) ManagementXAASettings() string {
+	return path.Join(e.version, e.mgmt.ssoXAASettings)
+}
+
+func (e *endpoints) ManagementXAALoadAllSettings() string {
+	return path.Join(e.version, e.mgmt.ssoXAALoadAllSettings)
 }
 
 // // Deprecated
@@ -1487,8 +1635,28 @@ func (e *endpoints) ManagementProjectImportSnapshot() string {
 	return path.Join(e.version, e.mgmt.projectImportSnapshot)
 }
 
+func (e *endpoints) ManagementProjectImportSnapshotAsync() string {
+	return path.Join(e.version, e.mgmt.projectImportAsync)
+}
+
 func (e *endpoints) ManagementProjectValidateSnapshot() string {
 	return path.Join(e.version, e.mgmt.projectValidateSnapshot)
+}
+
+func (e *endpoints) ManagementProjectSignKeyRotate() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyRotate)
+}
+
+func (e *endpoints) ManagementProjectSignKeyCreateAdditional() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyAdd)
+}
+
+func (e *endpoints) ManagementProjectSignKeyRevoke() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyRevoke)
+}
+
+func (e *endpoints) ManagementProjectSignKeyList() string {
+	return path.Join(e.version, e.mgmt.projectSignKeyList)
 }
 
 func (e *endpoints) ManagementAuditSearch() string {
@@ -1719,8 +1887,20 @@ func (e *endpoints) ManagementThirdPartyApplicationSecret() string {
 	return path.Join(e.version, e.mgmt.thirdPartyApplicationSecret)
 }
 
+func (e *endpoints) ManagementThirdPartyApplicationSecretAdd() string {
+	return path.Join(e.version, e.mgmt.thirdPartyApplicationSecretAdd)
+}
+
+func (e *endpoints) ManagementThirdPartyApplicationSecretRevoke() string {
+	return path.Join(e.version, e.mgmt.thirdPartyApplicationSecretRevoke)
+}
+
 func (e *endpoints) ManagementThirdPartyApplicationRotate() string {
 	return path.Join(e.version, e.mgmt.thirdPartyApplicationRotate)
+}
+
+func (e *endpoints) ManagementThirdPartyApplicationCreateConsent() string {
+	return path.Join(e.version, e.mgmt.thirdPartyApplicationConsentCreate)
 }
 
 func (e *endpoints) ManagementThirdPartyApplicationDeleteConsent() string {
@@ -1903,6 +2083,54 @@ func (e *endpoints) ManagementScopeClaimMappingDelete() string {
 	return path.Join(e.version, e.mgmt.scopeClaimMappingDelete)
 }
 
+func (e *endpoints) ManagementFamilyCreate() string {
+	return path.Join(e.version, e.mgmt.familyCreate)
+}
+
+func (e *endpoints) ManagementFamilyUpdate() string {
+	return path.Join(e.version, e.mgmt.familyUpdate)
+}
+
+func (e *endpoints) ManagementFamilyDelete() string {
+	return path.Join(e.version, e.mgmt.familyDelete)
+}
+
+func (e *endpoints) ManagementFamilySearch() string {
+	return path.Join(e.version, e.mgmt.familySearch)
+}
+
+func (e *endpoints) ManagementFamilyDependentCreate() string {
+	return path.Join(e.version, e.mgmt.familyDependentCreate)
+}
+
+func (e *endpoints) ManagementFamilyDependentDelete() string {
+	return path.Join(e.version, e.mgmt.familyDependentDelete)
+}
+
+func (e *endpoints) ManagementFamilyImpersonate() string {
+	return path.Join(e.version, e.mgmt.familyImpersonate)
+}
+
+func (e *endpoints) ManagementFamilyStopImpersonation() string {
+	return path.Join(e.version, e.mgmt.familyStopImpersonation)
+}
+
+func (e *endpoints) ManagementFamilySettings() string {
+	return path.Join(e.version, e.mgmt.familySettings)
+}
+
+func (e *endpoints) ManagementFamilyCustomAttributes() string {
+	return path.Join(e.version, e.mgmt.familyCustomAttributes)
+}
+
+func (e *endpoints) ManagementFamilyCustomAttributeCreate() string {
+	return path.Join(e.version, e.mgmt.familyCustomAttributeCreate)
+}
+
+func (e *endpoints) ManagementFamilyCustomAttributeDelete() string {
+	return path.Join(e.version, e.mgmt.familyCustomAttributeDelete)
+}
+
 func (e *endpoints) ManagementLicense() string {
 	return path.Join(e.version, e.mgmt.license)
 }
@@ -1938,6 +2166,9 @@ type ClientParams struct {
 	ExternalRequestID    func(context.Context) string
 	CertificateVerify    CertificateVerifyMode
 	RequestTimeout       time.Duration
+	// MinTLSVersion (optional) - minimum TLS version for connections. Defaults to TLS 1.2. Set to tls.VersionTLS13 for stricter security.
+	MinTLSVersion       uint16
+	SendProtocolVersion func() bool
 }
 
 type IHttpClient interface {
@@ -1983,6 +2214,8 @@ type HTTPRequest struct {
 	ResBodyObj  any
 	Request     *http.Request
 	Cookies     []*http.Cookie
+	// OmitManagementKey drops Conf.ManagementKey from the bearer (used by the access key exchange)
+	OmitManagementKey bool
 }
 
 func baseURLForProjectID(projectID string) string {
@@ -1994,6 +2227,11 @@ func baseURLForProjectID(projectID string) string {
 }
 
 func NewClient(conf ClientParams) *Client {
+	// Must be resolved before the transport is built, which derives settings from it
+	if conf.BaseURL == "" {
+		conf.BaseURL = baseURLForProjectID(conf.ProjectID)
+	}
+
 	httpClient := conf.DefaultClient
 	if httpClient == nil {
 		var rt http.RoundTripper
@@ -2003,7 +2241,26 @@ func NewClient(conf ClientParams) *Client {
 			t.MaxIdleConns = 100
 			t.MaxConnsPerHost = 100
 			t.MaxIdleConnsPerHost = 100
+
+			// Enforce TLS 1.2+ by default for security
+			minTLSVersion := conf.MinTLSVersion
+			if minTLSVersion == 0 {
+				minTLSVersion = tls.VersionTLS12
+			}
+
+			// Ensure TLS config exists with MinVersion set (satisfies gosec G402)
+			if t.TLSClientConfig == nil {
+				t.TLSClientConfig = &tls.Config{MinVersion: minTLSVersion} // #nosec G402
+			} else if conf.MinTLSVersion != 0 || t.TLSClientConfig.MinVersion < minTLSVersion {
+				t.TLSClientConfig.MinVersion = minTLSVersion
+			}
 			t.TLSClientConfig.InsecureSkipVerify = conf.CertificateVerify.SkipVerifyValue(conf.BaseURL)
+
+			// Log warning if insecure TLS version is used
+			if minTLSVersion < tls.VersionTLS12 {
+				logger.LogInfo("WARNING: Using TLS version below 1.2 (MinVersion: 0x%04X). This is insecure and should only be used for testing/debugging.", minTLSVersion)
+			}
+
 			rt = t
 		} else {
 			// App has set a different transport layer, we will not change its attributes, and use it as is
@@ -2025,10 +2282,6 @@ func NewClient(conf ClientParams) *Client {
 	defaultHeaders := map[string]string{}
 
 	maps.Copy(defaultHeaders, conf.CustomDefaultHeaders)
-
-	if conf.BaseURL == "" {
-		conf.BaseURL = baseURLForProjectID(conf.ProjectID)
-	}
 
 	return &Client{
 		uri:               conf.BaseURL,
@@ -2170,7 +2423,7 @@ func (c *Client) DoRequest(ctx context.Context, method, uriPath string, body io.
 		if len(pswd) > 0 {
 			bearerParts = append(bearerParts, pswd)
 		}
-		if mgmtKey := c.Conf.ManagementKey; len(mgmtKey) > 0 {
+		if mgmtKey := c.Conf.ManagementKey; len(mgmtKey) > 0 && !options.OmitManagementKey {
 			// append a management key if available, this is true for both management and authentication requests
 			// only using the different provided keys in the client initialization
 			bearerParts = append(bearerParts, mgmtKey)
@@ -2302,6 +2555,9 @@ func (c *Client) addDescopeHeaders(req *http.Request) {
 	req.Header.Set("x-descope-sdk-sha", c.sdkInfo.sha)
 	req.Header.Set("x-descope-sdk-uuid", instanceUUID)
 	req.Header.Set("x-descope-project-id", c.Conf.ProjectID)
+	if c.Conf.SendProtocolVersion != nil && c.Conf.SendProtocolVersion() {
+		req.Header.Set("x-descope-protocol-version", "2")
+	}
 	if c.rateLimitTier != "" {
 		req.Header.Set("x-descope-license", c.rateLimitTier)
 	}
@@ -2327,20 +2583,42 @@ func (c *Client) SetRateLimitTier(rateLimitTier string) {
 }
 
 func getSDKInfo() *sdkInfo {
-	sdkInfo := &sdkInfo{
+	bi, _ := debug.ReadBuildInfo()
+	return sdkInfoFromBuildInfo(bi)
+}
+
+func sdkInfoFromBuildInfo(bi *debug.BuildInfo) *sdkInfo {
+	info := &sdkInfo{
 		name:      "golang",
 		goVersion: runtime.Version(),
 	}
-	if bi, ok := debug.ReadBuildInfo(); ok && bi != nil {
-		for _, dep := range bi.Deps { // notest
-			if strings.HasPrefix(dep.Path, "github.com/descope/go-sdk/descope") && len(dep.Version) > 0 {
-				sdkInfo.version = dep.Version
-				sdkInfo.sha = dep.Sum
-				break
+	if bi == nil {
+		return info
+	}
+
+	const sdkModulePath = "github.com/descope/go-sdk"
+	if bi.Main.Path == sdkModulePath {
+		info.version = bi.Main.Version
+		info.sha = bi.Main.Sum
+		return info
+	}
+	for _, dep := range bi.Deps {
+		if dep.Path != sdkModulePath {
+			continue
+		}
+		info.version = dep.Version
+		info.sha = dep.Sum
+		if dep.Replace != nil {
+			if dep.Replace.Version != "" {
+				info.version = dep.Replace.Version
+			}
+			if dep.Replace.Sum != "" {
+				info.sha = dep.Replace.Sum
 			}
 		}
+		break
 	}
-	return sdkInfo
+	return info
 }
 
 func (mode CertificateVerifyMode) SkipVerifyValue(baseURL string) bool {

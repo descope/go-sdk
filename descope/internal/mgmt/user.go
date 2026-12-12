@@ -37,20 +37,22 @@ type createUserRequest struct {
 	additionalLoginIDs []string
 	options            *descope.InviteOptions
 	ssoAppIDs          []string
+	familyAssociations []*descope.AssociatedFamily
+	strict             bool
 }
 
 func (u *user) Create(ctx context.Context, loginID string, user *descope.UserRequest) (*descope.UserResponse, error) {
 	if user == nil {
 		user = &descope.UserRequest{}
 	}
-	return u.create(ctx, loginID, user.Email, user.Phone, user.Name, user.GivenName, user.MiddleName, user.FamilyName, user.Picture, user.Roles, user.Tenants, false, false, user.CustomAttributes, user.VerifiedEmail, user.VerifiedPhone, user.AdditionalLoginIDs, nil, user.SSOAppIDs)
+	return u.create(ctx, loginID, user.Email, user.Phone, user.Name, user.GivenName, user.MiddleName, user.FamilyName, user.Picture, user.Roles, user.Tenants, false, false, user.CustomAttributes, user.VerifiedEmail, user.VerifiedPhone, user.AdditionalLoginIDs, nil, user.SSOAppIDs, user.FamilyAssociations, user.Strict)
 }
 
 func (u *user) CreateTestUser(ctx context.Context, loginID string, user *descope.UserRequest) (*descope.UserResponse, error) {
 	if user == nil {
 		user = &descope.UserRequest{}
 	}
-	return u.create(ctx, loginID, user.Email, user.Phone, user.Name, user.GivenName, user.MiddleName, user.FamilyName, user.Picture, user.Roles, user.Tenants, false, true, user.CustomAttributes, user.VerifiedEmail, user.VerifiedPhone, user.AdditionalLoginIDs, nil, user.SSOAppIDs)
+	return u.create(ctx, loginID, user.Email, user.Phone, user.Name, user.GivenName, user.MiddleName, user.FamilyName, user.Picture, user.Roles, user.Tenants, false, true, user.CustomAttributes, user.VerifiedEmail, user.VerifiedPhone, user.AdditionalLoginIDs, nil, user.SSOAppIDs, user.FamilyAssociations, user.Strict)
 }
 
 func (u *user) CreateBatch(ctx context.Context, users []*descope.BatchUser) (*descope.UsersBatchResponse, error) {
@@ -64,7 +66,7 @@ func (u *user) Invite(ctx context.Context, loginIDOrUserID string, user *descope
 	if user == nil {
 		user = &descope.UserRequest{}
 	}
-	return u.create(ctx, loginIDOrUserID, user.Email, user.Phone, user.Name, user.GivenName, user.MiddleName, user.FamilyName, user.Picture, user.Roles, user.Tenants, true, false, user.CustomAttributes, user.VerifiedEmail, user.VerifiedPhone, user.AdditionalLoginIDs, options, user.SSOAppIDs)
+	return u.create(ctx, loginIDOrUserID, user.Email, user.Phone, user.Name, user.GivenName, user.MiddleName, user.FamilyName, user.Picture, user.Roles, user.Tenants, true, false, user.CustomAttributes, user.VerifiedEmail, user.VerifiedPhone, user.AdditionalLoginIDs, options, user.SSOAppIDs, user.FamilyAssociations, user.Strict)
 }
 
 func (u *user) InviteBatch(ctx context.Context, users []*descope.BatchUser, options *descope.InviteOptions) (*descope.UsersBatchResponse, error) {
@@ -74,7 +76,7 @@ func (u *user) InviteBatch(ctx context.Context, users []*descope.BatchUser, opti
 	return u.createBatch(ctx, users, options)
 }
 
-func (u *user) create(ctx context.Context, loginID, email, phone, displayName, givenName, middleName, familyName, picture string, roles []string, tenants []*descope.AssociatedTenant, invite, test bool, customAttributes map[string]any, verifiedEmail *bool, verifiedPhone *bool, additionalLoginIDs []string, options *descope.InviteOptions, ssoAppIDs []string) (*descope.UserResponse, error) {
+func (u *user) create(ctx context.Context, loginID, email, phone, displayName, givenName, middleName, familyName, picture string, roles []string, tenants []*descope.AssociatedTenant, invite, test bool, customAttributes map[string]any, verifiedEmail *bool, verifiedPhone *bool, additionalLoginIDs []string, options *descope.InviteOptions, ssoAppIDs []string, familyAssociations []*descope.AssociatedFamily, strict bool) (*descope.UserResponse, error) {
 	if loginID == "" {
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
@@ -102,6 +104,8 @@ func (u *user) create(ctx context.Context, loginID, email, phone, displayName, g
 		additionalLoginIDs: additionalLoginIDs,
 		options:            options,
 		ssoAppIDs:          ssoAppIDs,
+		familyAssociations: familyAssociations,
+		strict:             strict,
 	})
 
 	var res *api.HTTPResponse
@@ -153,7 +157,11 @@ func (u *user) Update(ctx context.Context, loginIDOrUserID string, user *descope
 		verifiedPhone:      user.VerifiedPhone,
 		additionalLoginIDs: user.AdditionalLoginIDs,
 		ssoAppIDs:          user.SSOAppIDs,
+		familyAssociations: user.FamilyAssociations,
+		strict:             user.Strict,
 	})
+	// Update replaces the user's family memberships, so always send the (possibly empty) list, like userTenants
+	req["familyAssociations"] = makeAssociatedFamilyList(user.FamilyAssociations)
 	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserUpdate(), req, nil, "")
 	if err != nil {
 		return nil, err
@@ -208,35 +216,27 @@ func (u *user) DeleteBatch(ctx context.Context, userIDs []string) error {
 }
 
 func (u *user) GetCustomAttributes(ctx context.Context) ([]*descope.CustomAttribute, error) {
-	res, err := u.client.DoGetRequest(ctx, api.Routes.ManagementUserCustomAttributes(), nil, "")
-	if err != nil {
-		return nil, err
-	}
-	return unmarshalCustomAttributesResponse(res)
+	return getCustomAttributes(ctx, u.client, api.Routes.ManagementUserCustomAttributes())
 }
 
 func (u *user) CreateCustomAttributes(ctx context.Context, attributes []*descope.CustomAttribute) ([]*descope.CustomAttribute, error) {
-	if len(attributes) == 0 {
-		return nil, utils.NewInvalidArgumentError("attributes")
-	}
-	body := map[string]any{"attributes": attributes}
-	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserCustomAttributeCreate(), body, nil, "")
-	if err != nil {
-		return nil, err
-	}
-	return unmarshalCustomAttributesResponse(res)
+	return createCustomAttributes(ctx, u.client, api.Routes.ManagementUserCustomAttributeCreate(), attributes)
 }
 
 func (u *user) DeleteCustomAttributes(ctx context.Context, names []string) ([]*descope.CustomAttribute, error) {
-	if len(names) == 0 {
-		return nil, utils.NewInvalidArgumentError("names")
-	}
-	body := map[string]any{"names": names}
-	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserCustomAttributeDelete(), body, nil, "")
-	if err != nil {
-		return nil, err
-	}
-	return unmarshalCustomAttributesResponse(res)
+	return deleteCustomAttributes(ctx, u.client, api.Routes.ManagementUserCustomAttributeDelete(), names)
+}
+
+func (u *user) GetFamilyScopedCustomAttributes(ctx context.Context) ([]*descope.CustomAttribute, error) {
+	return getCustomAttributes(ctx, u.client, api.Routes.ManagementUserFamilyScopedCustomAttributes())
+}
+
+func (u *user) CreateFamilyScopedCustomAttributes(ctx context.Context, attributes []*descope.CustomAttribute) ([]*descope.CustomAttribute, error) {
+	return createCustomAttributes(ctx, u.client, api.Routes.ManagementUserFamilyScopedCustomAttributeCreate(), attributes)
+}
+
+func (u *user) DeleteFamilyScopedCustomAttributes(ctx context.Context, names []string) ([]*descope.CustomAttribute, error) {
+	return deleteCustomAttributes(ctx, u.client, api.Routes.ManagementUserFamilyScopedCustomAttributeDelete(), names)
 }
 
 // Deprecated
@@ -593,6 +593,42 @@ func (u *user) RemoveTenant(ctx context.Context, loginIDOrUserID string, tenantI
 	return unmarshalUserResponse(res)
 }
 
+func (u *user) AddFamilies(ctx context.Context, loginIDOrUserID string, familyAssociations []*descope.AssociatedFamily) (*descope.UserResponse, error) {
+	if loginIDOrUserID == "" {
+		return nil, utils.NewInvalidArgumentError("loginIDOrUserID")
+	}
+	if len(familyAssociations) == 0 {
+		return nil, utils.NewInvalidArgumentError("familyAssociations")
+	}
+	req := map[string]any{
+		"loginId":            loginIDOrUserID,
+		"familyAssociations": makeAssociatedFamilyList(familyAssociations),
+	}
+	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserAddFamilies(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return unmarshalUserResponse(res)
+}
+
+func (u *user) RemoveFamilies(ctx context.Context, loginIDOrUserID string, familyIDs []string) (*descope.UserResponse, error) {
+	if loginIDOrUserID == "" {
+		return nil, utils.NewInvalidArgumentError("loginIDOrUserID")
+	}
+	if len(familyIDs) == 0 {
+		return nil, utils.NewInvalidArgumentError("familyIDs")
+	}
+	req := map[string]any{
+		"loginId":   loginIDOrUserID,
+		"familyIds": familyIDs,
+	}
+	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserRemoveFamilies(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return unmarshalUserResponse(res)
+}
+
 func (u *user) SetTenantRoles(ctx context.Context, loginIDOrUserID string, tenantID string, roles []string) (*descope.UserResponse, error) {
 	if loginIDOrUserID == "" {
 		return nil, utils.NewInvalidArgumentError("loginIDOrUserID")
@@ -752,6 +788,16 @@ func (u *user) RemoveTOTPSeed(ctx context.Context, loginID string) error {
 	return err
 }
 
+func (u *user) RemoveRecoveryCodes(ctx context.Context, loginIDOrUserID string) error {
+	if loginIDOrUserID == "" {
+		return utils.NewInvalidArgumentError("loginIDOrUserID")
+	}
+
+	req := map[string]any{"loginId": loginIDOrUserID}
+	_, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserRemoveRecoveryCodes(), req, nil, "")
+	return err
+}
+
 type userTrustedDeviceRaw struct {
 	ID                    string `json:"id,omitempty"`
 	Name                  string `json:"name,omitempty"`
@@ -875,6 +921,89 @@ func (u *user) LogoutUserByUserID(ctx context.Context, userID string, sessionTyp
 
 func (u *user) logoutUser(ctx context.Context, userID string, loginID string, sessionTypes ...string) error {
 	_, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserLogoutAllDevices(), map[string]any{"userId": userID, "loginId": loginID, "sessionTypes": sessionTypes}, nil, "")
+	return err
+}
+
+type logoutSessionRangeRaw struct {
+	ID           string   `json:"id,omitempty"`
+	After        string   `json:"after,omitempty"`
+	Before       string   `json:"before,omitempty"`
+	SessionTypes []string `json:"sessionTypes,omitempty"`
+}
+
+func (r *logoutSessionRangeRaw) toLogoutSessionRange() (*descope.LogoutSessionRange, error) {
+	out := &descope.LogoutSessionRange{ID: r.ID, SessionTypes: r.SessionTypes}
+	if r.After != "" {
+		after, err := time.Parse(time.RFC3339, r.After)
+		if err != nil {
+			return nil, err
+		}
+		out.After = after
+	}
+	if r.Before != "" {
+		before, err := time.Parse(time.RFC3339, r.Before)
+		if err != nil {
+			return nil, err
+		}
+		out.Before = before
+	}
+	return out, nil
+}
+
+func (u *user) LogoutSessionsCreatedBetween(ctx context.Context, before *time.Time, after *time.Time, sessionTypes ...string) (*descope.LogoutSessionRange, error) {
+	if before == nil && after == nil {
+		return nil, utils.NewInvalidArgumentError("before or after")
+	}
+	req := map[string]any{}
+	if before != nil {
+		req["sessionsCreatedBefore"] = before.UTC().Format(time.RFC3339)
+	}
+	if after != nil {
+		req["sessionsCreatedAfter"] = after.UTC().Format(time.RFC3339)
+	}
+	if len(sessionTypes) > 0 {
+		req["sessionTypes"] = sessionTypes
+	}
+	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserLogoutSessions(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	raw := &logoutSessionRangeRaw{}
+	if err := utils.Unmarshal([]byte(res.BodyStr), raw); err != nil {
+		// notest
+		return nil, err
+	}
+	return raw.toLogoutSessionRange()
+}
+
+func (u *user) ListLogoutSessionRanges(ctx context.Context) ([]*descope.LogoutSessionRange, error) {
+	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserLogoutSessionsList(), map[string]any{}, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	outRaw := struct {
+		Ranges []*logoutSessionRangeRaw `json:"ranges"`
+	}{}
+	if err := utils.Unmarshal([]byte(res.BodyStr), &outRaw); err != nil {
+		// notest
+		return nil, err
+	}
+	out := make([]*descope.LogoutSessionRange, len(outRaw.Ranges))
+	for i, r := range outRaw.Ranges {
+		lr, err := r.toLogoutSessionRange()
+		if err != nil {
+			return nil, err
+		}
+		out[i] = lr
+	}
+	return out, nil
+}
+
+func (u *user) DeleteLogoutSessionRange(ctx context.Context, id string) error {
+	if id == "" {
+		return utils.NewInvalidArgumentError("id")
+	}
+	_, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserLogoutSessionsDelete(), map[string]any{"id": id}, nil, "")
 	return err
 }
 
@@ -1037,6 +1166,8 @@ func makeCreateUsersBatchRequest(users []*descope.BatchUser, options *descope.In
 			verifiedPhone:      u.VerifiedPhone,
 			additionalLoginIDs: u.AdditionalLoginIDs,
 			ssoAppIDs:          u.SSOAppIDs,
+			familyAssociations: u.FamilyAssociations,
+			strict:             u.Strict,
 		})
 		if u.Password != nil {
 			if cleartext := u.Password.Cleartext; cleartext != "" {
@@ -1112,6 +1243,12 @@ func makeUpdateUserRequest(req *createUserRequest) map[string]any {
 		res["verifiedPhone"] = *req.verifiedPhone
 	}
 	res["ssoAppIDs"] = req.ssoAppIDs
+	if len(req.familyAssociations) > 0 {
+		res["familyAssociations"] = makeAssociatedFamilyList(req.familyAssociations)
+	}
+	if req.strict {
+		res["strict"] = true
+	}
 	return res
 }
 
@@ -1146,6 +1283,9 @@ func makePatchUserRequest(loginID string, req *descope.PatchUserRequest) map[str
 	if req.CustomAttributes != nil {
 		res["customAttributes"] = req.CustomAttributes
 	}
+	if req.Strict {
+		res["strict"] = true
+	}
 	if req.Picture != nil {
 		res["picture"] = *req.Picture
 	}
@@ -1166,6 +1306,9 @@ func makePatchUserRequest(loginID string, req *descope.PatchUserRequest) map[str
 	}
 	if req.AdditionalLoginIDs != nil {
 		res["additionalLoginIds"] = *req.AdditionalLoginIDs
+	}
+	if req.FamilyAssociations != nil {
+		res["familyAssociations"] = makeAssociatedFamilyList(*req.FamilyAssociations)
 	}
 	return res
 }
@@ -1217,7 +1360,7 @@ func makeSetPasswordRequest(loginID string, password string, setActive bool) map
 }
 
 func makeSearchAllRequest(options *descope.UserSearchOptions) map[string]any {
-	return map[string]any{
+	req := map[string]any{
 		"tenantIds":         options.TenantIDs,
 		"roleNames":         options.Roles,
 		"limit":             options.Limit,
@@ -1241,6 +1384,19 @@ func makeSearchAllRequest(options *descope.UserSearchOptions) map[string]any {
 		"tenantRoleNames":   options.TenantRoleNames,
 		"includeSubTenants": options.IncludeSubTenants,
 	}
+	if len(options.FamilyIDs) > 0 {
+		req["familyIds"] = options.FamilyIDs
+	}
+	if options.Dependent != nil {
+		req["dependent"] = *options.Dependent
+	}
+	if len(options.LockReasons) > 0 {
+		req["lockReasons"] = options.LockReasons
+	}
+	if len(options.TempLockReasons) > 0 {
+		req["tempLockReasons"] = options.TempLockReasons
+	}
+	return req
 }
 
 func unmarshalUserResponse(res *api.HTTPResponse) (*descope.UserResponse, error) {
@@ -1252,17 +1408,6 @@ func unmarshalUserResponse(res *api.HTTPResponse) (*descope.UserResponse, error)
 		return nil, err
 	}
 	return ures.User, nil
-}
-
-func unmarshalCustomAttributesResponse(res *api.HTTPResponse) ([]*descope.CustomAttribute, error) {
-	cres := struct {
-		Data []*descope.CustomAttribute
-	}{}
-	err := utils.Unmarshal([]byte(res.BodyStr), &cres)
-	if err != nil {
-		return nil, err
-	}
-	return cres.Data, nil
 }
 
 func unmarshalUserImportResponse(res *api.HTTPResponse) (*descope.UserImportResponse, error) {

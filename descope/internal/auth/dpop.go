@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/descope/go-sdk/descope"
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jws"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwk"
+	"github.com/lestrrat-go/jwx/v3/jws"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 )
 
 // dpopJTIStore tracks recently seen DPoP proof JTIs for replay detection (RFC 9449 §11.1)
@@ -121,28 +121,35 @@ func validateDPoPProof(proof, method, requestURL, accessToken, storedJKT string,
 	if proof == "" {
 		return descope.ErrInvalidToken.WithMessage("DPoP proof required: access token is DPoP-bound (cnf.jkt present)")
 	}
+	// jws.Verify checks the signature over the embedded payload, but jwt.Parse below
+	// reads claims from the whole document, so only compact proofs are accepted.
+	if isJSONSerialized(proof) {
+		return descope.ErrInvalidToken.WithMessage("DPoP proof is not in compact serialization")
+	}
 
 	msg, err := jws.Parse([]byte(proof))
 	if err != nil {
 		return descope.ErrInvalidToken.WithMessage("malformed DPoP JWT")
 	}
 	sigs := msg.Signatures()
+	// Unreachable today: a compact JWS carries exactly one signature, and the JSON forms are rejected above.
+	// Kept as a guard in case that check changes.
 	if len(sigs) != 1 {
-		return descope.ErrInvalidToken.WithMessage("expected exactly one JWS signature")
+		return descope.ErrInvalidToken.WithMessage("expected exactly one JWS signature") // notest
 	}
 	hdrs := sigs[0].ProtectedHeaders()
 
-	if hdrs.Type() != "dpop+jwt" {
+	if typ, _ := hdrs.Type(); typ != "dpop+jwt" {
 		return descope.ErrInvalidToken.WithMessage("typ must be dpop+jwt")
 	}
 
-	alg := hdrs.Algorithm()
-	if !dpopIsAllowedAlg(string(alg)) {
+	alg, _ := hdrs.Algorithm()
+	if !dpopIsAllowedAlg(alg.String()) {
 		return descope.ErrInvalidToken.WithMessage("rejected algorithm in DPoP proof")
 	}
 
-	embeddedKey := hdrs.JWK()
-	if embeddedKey == nil {
+	embeddedKey, ok := hdrs.JWK()
+	if !ok || embeddedKey == nil {
 		return descope.ErrInvalidToken.WithMessage("missing jwk header")
 	}
 	if _, isPriv := embeddedKey.(jwk.RSAPrivateKey); isPriv {
@@ -154,7 +161,7 @@ func validateDPoPProof(proof, method, requestURL, accessToken, storedJKT string,
 	if _, isPriv := embeddedKey.(jwk.OKPPrivateKey); isPriv {
 		return descope.ErrInvalidToken.WithMessage("jwk must not contain a private key")
 	}
-	if embeddedKey.KeyType() == jwa.OctetSeq {
+	if embeddedKey.KeyType() == jwa.OctetSeq() {
 		return descope.ErrInvalidToken.WithMessage("symmetric key not allowed in DPoP proof")
 	}
 	if _, err = jws.Verify([]byte(proof), jws.WithKey(alg, embeddedKey)); err != nil {
@@ -170,8 +177,8 @@ func validateDPoPProof(proof, method, requestURL, accessToken, storedJKT string,
 		return descope.ErrInvalidToken.WithMessage("failed to parse DPoP JWT claims") // notest
 	}
 
-	jtiRaw, ok := token.Get("jti")
-	if !ok {
+	var jtiRaw any
+	if token.Get("jti", &jtiRaw) != nil {
 		return descope.ErrInvalidToken.WithMessage("missing jti claim")
 	}
 	jti, ok := jtiRaw.(string)
@@ -182,8 +189,8 @@ func validateDPoPProof(proof, method, requestURL, accessToken, storedJKT string,
 		return descope.ErrInvalidToken.WithMessage("jti exceeds maximum length")
 	}
 
-	htmRaw, ok := token.Get("htm")
-	if !ok {
+	var htmRaw any
+	if token.Get("htm", &htmRaw) != nil {
 		return descope.ErrInvalidToken.WithMessage("missing htm claim")
 	}
 	htm, ok := htmRaw.(string)
@@ -191,8 +198,8 @@ func validateDPoPProof(proof, method, requestURL, accessToken, storedJKT string,
 		return descope.ErrInvalidToken.WithMessage("htm must be non-empty string")
 	}
 
-	htuRaw, ok := token.Get("htu")
-	if !ok {
+	var htuRaw any
+	if token.Get("htu", &htuRaw) != nil {
 		return descope.ErrInvalidToken.WithMessage("missing htu claim")
 	}
 	htu, ok := htuRaw.(string)
@@ -208,7 +215,7 @@ func validateDPoPProof(proof, method, requestURL, accessToken, storedJKT string,
 		return descope.ErrInvalidToken.WithMessage("htu mismatch")
 	}
 
-	iat := token.IssuedAt()
+	iat, _ := token.IssuedAt()
 	if iat.IsZero() {
 		return descope.ErrInvalidToken.WithMessage("missing iat claim")
 	}
@@ -219,8 +226,8 @@ func validateDPoPProof(proof, method, requestURL, accessToken, storedJKT string,
 		return descope.ErrInvalidToken.WithMessage("iat out of acceptable window")
 	}
 
-	athRaw, ok := token.Get("ath")
-	if !ok {
+	var athRaw any
+	if token.Get("ath", &athRaw) != nil {
 		return descope.ErrInvalidToken.WithMessage("missing ath claim in DPoP proof (required at resource server)")
 	}
 	ath, ok := athRaw.(string)

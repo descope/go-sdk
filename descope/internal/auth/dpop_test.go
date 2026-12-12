@@ -21,10 +21,10 @@ import (
 	"github.com/descope/go-sdk/descope"
 	"github.com/descope/go-sdk/descope/api"
 	"github.com/descope/go-sdk/descope/tests/mocks"
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jws"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwk"
+	"github.com/lestrrat-go/jwx/v3/jws"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,9 +35,9 @@ func dpopNewKeyPair(t *testing.T) (priv jwk.Key, pub jwk.Key) {
 	t.Helper()
 	raw, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
-	priv, err = jwk.FromRaw(raw)
+	priv, err = jwk.Import(raw)
 	require.NoError(t, err)
-	require.NoError(t, priv.Set(jwk.AlgorithmKey, jwa.ES256))
+	require.NoError(t, priv.Set(jwk.AlgorithmKey, jwa.ES256()))
 	pub, err = priv.PublicKey()
 	require.NoError(t, err)
 	return priv, pub
@@ -124,7 +124,7 @@ func dpopMakeProof(t *testing.T, priv jwk.Key, opts dpopProofOpts) string {
 	}
 	hdrs := jws.NewHeaders()
 	require.NoError(t, hdrs.Set(jws.TypeKey, typ))
-	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.ES256))
+	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.ES256()))
 	if opts.includeJWK {
 		jwkToEmbed := pub
 		if opts.jwkOverride != nil {
@@ -133,7 +133,7 @@ func dpopMakeProof(t *testing.T, priv jwk.Key, opts dpopProofOpts) string {
 		require.NoError(t, hdrs.Set(jws.JWKKey, jwkToEmbed))
 	}
 
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.ES256, priv, jws.WithProtectedHeaders(hdrs)))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.ES256(), priv, jws.WithProtectedHeaders(hdrs)))
 	require.NoError(t, err)
 	return string(signed)
 }
@@ -425,9 +425,9 @@ func TestDPoP_SymmetricKeyInJWK_Rejected(t *testing.T) {
 	_, err := rand.Read(rawSecret)
 	require.NoError(t, err)
 
-	symKey, err := jwk.FromRaw(rawSecret)
+	symKey, err := jwk.Import(rawSecret)
 	require.NoError(t, err)
-	require.NoError(t, symKey.Set(jwk.AlgorithmKey, jwa.HS256))
+	require.NoError(t, symKey.Set(jwk.AlgorithmKey, jwa.HS256()))
 
 	tok := jwt.New()
 	require.NoError(t, tok.Set("jti", dpopRandomJTI()))
@@ -438,10 +438,10 @@ func TestDPoP_SymmetricKeyInJWK_Rejected(t *testing.T) {
 
 	hdrs := jws.NewHeaders()
 	require.NoError(t, hdrs.Set(jws.TypeKey, "dpop+jwt"))
-	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.HS256))
+	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.HS256()))
 	require.NoError(t, hdrs.Set(jws.JWKKey, symKey))
 
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.HS256, symKey, jws.WithProtectedHeaders(hdrs)))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.HS256(), symKey, jws.WithProtectedHeaders(hdrs)))
 	require.NoError(t, err)
 
 	// HS256 is not in the allow-list, so it will be rejected at the alg check.
@@ -454,9 +454,9 @@ func dpopNewEd25519KeyPair(t *testing.T) (priv jwk.Key, pub jwk.Key) {
 	t.Helper()
 	edPubRaw, edPrivRaw, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	edPrivJWK, err := jwk.FromRaw(edPrivRaw)
+	edPrivJWK, err := jwk.Import(edPrivRaw)
 	require.NoError(t, err)
-	edPubJWK, err := jwk.FromRaw(edPubRaw)
+	edPubJWK, err := jwk.Import(edPubRaw)
 	require.NoError(t, err)
 	return edPrivJWK, edPubJWK
 }
@@ -474,7 +474,7 @@ func dpopMakeEdDSAProof(t *testing.T, priv, pub jwk.Key, opts dpopProofOpts) str
 	require.NoError(t, hdrs.Set(jws.TypeKey, "dpop+jwt"))
 	require.NoError(t, hdrs.Set(jws.JWKKey, pub))
 
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.EdDSA, priv, jws.WithProtectedHeaders(hdrs)))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.EdDSA(), priv, jws.WithProtectedHeaders(hdrs)))
 	require.NoError(t, err)
 	return string(signed)
 }
@@ -491,7 +491,7 @@ func TestDPoP_EdDSA_Accepted(t *testing.T) {
 func TestDPoP_RSAPrivateKeyInJWK_Rejected(t *testing.T) {
 	rsaRaw, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	rsaPrivJWK, err := jwk.FromRaw(rsaRaw)
+	rsaPrivJWK, err := jwk.Import(rsaRaw)
 	require.NoError(t, err)
 	// RS256 is in the allow-list; the check for private key type fires before sig verification.
 	tok := jwt.New()
@@ -505,7 +505,7 @@ func TestDPoP_RSAPrivateKeyInJWK_Rejected(t *testing.T) {
 	require.NoError(t, hdrs.Set(jws.TypeKey, "dpop+jwt"))
 	require.NoError(t, hdrs.Set(jws.JWKKey, rsaPrivJWK)) // private key in header
 
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, rsaPrivJWK, jws.WithProtectedHeaders(hdrs)))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256(), rsaPrivJWK, jws.WithProtectedHeaders(hdrs)))
 	require.NoError(t, err)
 
 	err = validateDPoPProof(string(signed), "GET", dpopTestURL, dpopTestToken, "any-jkt", time.Now, nil)
@@ -711,7 +711,7 @@ func dpopNewAuthForKey(t *testing.T, priv jwk.Key) *authenticationService {
 	return a
 }
 
-// dpopSignSessionJWT signs a minimal session JWT with the given key and optional extra claims.
+// dpopSignSessionJWT signs a minimal session JWT with the given key and optional extra claims; a nil value removes the claim.
 func dpopSignSessionJWT(t *testing.T, priv jwk.Key, extraClaims map[string]any) string {
 	t.Helper()
 	tok := jwt.New()
@@ -722,15 +722,19 @@ func dpopSignSessionJWT(t *testing.T, priv jwk.Key, extraClaims map[string]any) 
 	require.NoError(t, tok.Set("drn", "DS"))
 	require.NoError(t, tok.Set("iss", "test"))
 	for k, v := range extraClaims {
+		if v == nil {
+			require.NoError(t, tok.Remove(k))
+			continue
+		}
 		require.NoError(t, tok.Set(k, v))
 	}
 
 	hdrs := jws.NewHeaders()
 	require.NoError(t, hdrs.Set(jws.KeyIDKey, "dpop-test"))
 	require.NoError(t, hdrs.Set(jws.TypeKey, "JWT"))
-	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.ES256))
+	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.ES256()))
 
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.ES256, priv, jws.WithProtectedHeaders(hdrs)))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.ES256(), priv, jws.WithProtectedHeaders(hdrs)))
 	require.NoError(t, err)
 	return string(signed)
 }
@@ -823,8 +827,7 @@ func TestValidateSessionWithRequest_DPoPBoundToken_WrongKey_Rejected(t *testing.
 	assert.False(t, ok)
 }
 
-// "expected exactly one JWS signature" — JWS JSON General Serialization with two signatures.
-// jws.Parse succeeds and returns len(sigs)==2, which must be rejected.
+// A JWS JSON General Serialization with two signatures is rejected before parsing, as a non-compact proof.
 func TestDPoP_MultipleSignatures_Rejected(t *testing.T) {
 	priv, _ := dpopNewKeyPair(t)
 	// Build a valid compact JWS then re-serialize it as JSON with 2 signature entries.
@@ -838,6 +841,7 @@ func TestDPoP_MultipleSignatures_Rejected(t *testing.T) {
 	)
 	err := validateDPoPProof(jwsJSON, "GET", dpopTestURL, dpopTestToken, "any-jkt", time.Now, nil)
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "compact serialization")
 }
 
 // "jwk must not contain a private key" — OKP (Ed25519) private key embedded in JWK header,
@@ -845,12 +849,12 @@ func TestDPoP_MultipleSignatures_Rejected(t *testing.T) {
 func TestDPoP_OKPPrivateKeyInJWK_Rejected(t *testing.T) {
 	rsaRaw, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	rsaPrivJWK, err := jwk.FromRaw(rsaRaw)
+	rsaPrivJWK, err := jwk.Import(rsaRaw)
 	require.NoError(t, err)
 
 	_, edPrivRaw, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	edPrivJWK, err := jwk.FromRaw(edPrivRaw)
+	edPrivJWK, err := jwk.Import(edPrivRaw)
 	require.NoError(t, err)
 
 	tok := jwt.New()
@@ -862,10 +866,10 @@ func TestDPoP_OKPPrivateKeyInJWK_Rejected(t *testing.T) {
 
 	hdrs := jws.NewHeaders()
 	require.NoError(t, hdrs.Set(jws.TypeKey, "dpop+jwt"))
-	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.RS256))
+	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.RS256()))
 	require.NoError(t, hdrs.Set(jws.JWKKey, edPrivJWK)) // OKP private key in header
 
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, rsaPrivJWK, jws.WithProtectedHeaders(hdrs)))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256(), rsaPrivJWK, jws.WithProtectedHeaders(hdrs)))
 	require.NoError(t, err)
 
 	err = validateDPoPProof(string(signed), "GET", dpopTestURL, dpopTestToken, "any-jkt", time.Now, nil)
@@ -877,13 +881,13 @@ func TestDPoP_OKPPrivateKeyInJWK_Rejected(t *testing.T) {
 func TestDPoP_OctetSeqKeyWithAllowedAlg_Rejected(t *testing.T) {
 	rsaRaw, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	rsaPrivJWK, err := jwk.FromRaw(rsaRaw)
+	rsaPrivJWK, err := jwk.Import(rsaRaw)
 	require.NoError(t, err)
 
 	rawSecret := make([]byte, 32)
 	_, err = rand.Read(rawSecret)
 	require.NoError(t, err)
-	symKey, err := jwk.FromRaw(rawSecret)
+	symKey, err := jwk.Import(rawSecret)
 	require.NoError(t, err)
 
 	tok := jwt.New()
@@ -895,10 +899,10 @@ func TestDPoP_OctetSeqKeyWithAllowedAlg_Rejected(t *testing.T) {
 
 	hdrs := jws.NewHeaders()
 	require.NoError(t, hdrs.Set(jws.TypeKey, "dpop+jwt"))
-	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.RS256))
+	require.NoError(t, hdrs.Set(jws.AlgorithmKey, jwa.RS256()))
 	require.NoError(t, hdrs.Set(jws.JWKKey, symKey)) // OctetSeq key in header
 
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, rsaPrivJWK, jws.WithProtectedHeaders(hdrs)))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256(), rsaPrivJWK, jws.WithProtectedHeaders(hdrs)))
 	require.NoError(t, err)
 
 	err = validateDPoPProof(string(signed), "GET", dpopTestURL, dpopTestToken, "any-jkt", time.Now, nil)
@@ -1280,4 +1284,80 @@ func TestDPoP_JTIStore_ExpiredEntriesEvicted(t *testing.T) {
 
 	// jti1 was evicted — adding it again must succeed (not a replay).
 	require.NoError(t, store.seenOrAdd("jti1", t1))
+}
+
+// ---- refresh-only requests: DPoP is enforced on the refreshed session ----
+
+// dpopNewAuthWithRefreshedSession returns an auth service whose /refresh call answers with refreshedSessionJWT.
+func dpopNewAuthWithRefreshedSession(t *testing.T, signingKey jwk.Key, refreshedSessionJWT string) *authenticationService {
+	t.Helper()
+	pub, err := signingKey.PublicKey()
+	require.NoError(t, err)
+	require.NoError(t, pub.Set(jwk.KeyIDKey, "dpop-test"))
+	pubBytes, err := json.Marshal(pub)
+	require.NoError(t, err)
+	refreshBody := fmt.Sprintf(`{"sessionJwt":%q,"refreshJwt":"","cookiePath":"/","cookieDomain":""}`, refreshedSessionJWT)
+	a, err := newTestAuthConf(
+		&AuthParams{ProjectID: "a", PublicKey: string(pubBytes)},
+		&api.ClientParams{ProjectID: "a"},
+		mocks.Do(func(_ *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewBufferString(refreshBody))}, nil
+		}),
+	)
+	require.NoError(t, err)
+	return a
+}
+
+func TestValidateAndRefreshSessionWithRequest_RefreshOnly_DPoPBoundSession_Rejected(t *testing.T) {
+	signingKey, _ := dpopNewKeyPair(t)
+	dpopPriv, dpopPub := dpopNewKeyPair(t)
+	boundSessionJWT := dpopSignSessionJWT(t, signingKey, map[string]any{"cnf": map[string]any{"jkt": dpopJKTOf(t, dpopPub)}})
+	a := dpopNewAuthWithRefreshedSession(t, signingKey, boundSessionJWT)
+	refreshJWT := dpopSignSessionJWT(t, signingKey, map[string]any{"drn": descope.RefreshCookieName})
+
+	const reqURL = "http://example.test/resource"
+	req := httptest.NewRequest(http.MethodGet, reqURL, nil)
+	req.AddCookie(&http.Cookie{Name: descope.RefreshCookieName, Value: refreshJWT})
+	// even a proof signed by the bound key cannot help: there is no presented access token for ath to bind to
+	req.Header.Set("DPoP", dpopMakeProof(t, dpopPriv, dpopValidOpts(http.MethodGet, reqURL, "")))
+
+	ok, token, err := a.ValidateAndRefreshSessionWithRequest(req, nil)
+	require.ErrorIs(t, err, descope.ErrInvalidToken)
+	assert.Contains(t, err.Error(), "DPoP-bound session requires the session token and its DPoP proof; a refresh token alone cannot prove possession")
+	assert.False(t, ok)
+	assert.Nil(t, token)
+}
+
+func TestValidateAndRefreshSessionWithRequest_RefreshOnly_UnboundSession_Accepted(t *testing.T) {
+	signingKey, _ := dpopNewKeyPair(t)
+	a := dpopNewAuthWithRefreshedSession(t, signingKey, dpopSignSessionJWT(t, signingKey, nil))
+	refreshJWT := dpopSignSessionJWT(t, signingKey, map[string]any{"drn": descope.RefreshCookieName})
+
+	req := httptest.NewRequest(http.MethodGet, "/resource", nil)
+	req.AddCookie(&http.Cookie{Name: descope.RefreshCookieName, Value: refreshJWT})
+
+	ok, token, err := a.ValidateAndRefreshSessionWithRequest(req, nil)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "someuser", token.ID)
+}
+
+func TestValidateAndRefreshSessionWithRequest_ExpiredBoundSession_ValidProof_RefreshAccepted(t *testing.T) {
+	signingKey, _ := dpopNewKeyPair(t)
+	dpopPriv, dpopPub := dpopNewKeyPair(t)
+	cnf := map[string]any{"jkt": dpopJKTOf(t, dpopPub)}
+	expiredSessionJWT := dpopSignSessionJWT(t, signingKey, map[string]any{"cnf": cnf, jwt.ExpirationKey: time.Now().Add(-time.Hour)})
+	a := dpopNewAuthWithRefreshedSession(t, signingKey, dpopSignSessionJWT(t, signingKey, map[string]any{"cnf": cnf}))
+	refreshJWT := dpopSignSessionJWT(t, signingKey, map[string]any{"drn": descope.RefreshCookieName})
+
+	const reqURL = "http://example.test/resource"
+	req := httptest.NewRequest(http.MethodGet, reqURL, nil)
+	req.Header.Set("Authorization", "DPoP "+expiredSessionJWT)
+	req.Header.Set("DPoP", dpopMakeProof(t, dpopPriv, dpopValidOpts(http.MethodGet, reqURL, expiredSessionJWT)))
+	req.AddCookie(&http.Cookie{Name: descope.RefreshCookieName, Value: refreshJWT})
+
+	ok, token, err := a.ValidateAndRefreshSessionWithRequest(req, nil)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "someuser", token.ID)
 }

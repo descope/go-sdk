@@ -33,6 +33,8 @@ func TestThirdPartyApplicationCreateSuccess(t *testing.T) {
 		require.EqualValues(t, "sub", d["issuer1"].(map[string]any)["externalIdFieldName"])
 		require.Equal(t, true, req["forcePkce"])
 		require.Equal(t, "clientId", req["defaultAudience"])
+		require.Equal(t, "confidential", req["clientType"])
+		require.Equal(t, true, req["forceDpop"])
 	}, response))
 
 	id, secret, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{
@@ -43,6 +45,8 @@ func TestThirdPartyApplicationCreateSuccess(t *testing.T) {
 		LoginPageURL:    "http://dummy.com",
 		ForcePkce:       true,
 		DefaultAudience: "clientId",
+		ClientType:      "confidential",
+		ForceDpop:       true,
 		JWTBearerSettings: &descope.JWTBearerSettings{
 			Issuers: map[string]*descope.IssuerSettings{
 				"issuer1": {
@@ -151,11 +155,14 @@ func TestThirdPartyApplicationPatchSuccess(t *testing.T) {
 		require.Equal(t, []any{map[string]any{"scope": "scope2", "description": "desc2", "claims": map[string]any{"email": "{{user.email}}"}}}, req["scopeClaimMapping"])
 	}, response))
 
-	err := mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.ThirdPartyApplicationRequest{
+	description := "desc"
+	callbackUrls := []string{"http://dummy.com/callback"}
+	scopeClaimMapping := []*descope.ThirdPartyApplicationScopeClaimMapping{{Scope: "scope2", Description: "desc2", Claims: map[string]string{"email": "{{user.email}}"}}}
+	err := mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
 		ID:                   "id1",
-		Description:          "desc",
-		ApprovedCallbackUrls: []string{"http://dummy.com/callback"},
-		ScopeClaimMapping:    []*descope.ThirdPartyApplicationScopeClaimMapping{{Scope: "scope2", Description: "desc2", Claims: map[string]string{"email": "{{user.email}}"}}},
+		Description:          &description,
+		ApprovedCallbackUrls: &callbackUrls,
+		ScopeClaimMapping:    &scopeClaimMapping,
 	})
 	require.NoError(t, err)
 }
@@ -168,7 +175,7 @@ func TestThirdPartyApplicationPatchError(t *testing.T) {
 	require.Error(t, err)
 
 	// Empty application ID
-	err = mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.ThirdPartyApplicationRequest{})
+	err = mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{})
 	require.Error(t, err)
 }
 
@@ -224,6 +231,131 @@ func TestThirdPartyApplicationRotateSecretError(t *testing.T) {
 	res, err := mgmt.ThirdPartyApplication().RotateApplicationSecret(context.Background(), "test")
 	require.Error(t, err)
 	require.Empty(t, res)
+}
+
+func TestThirdPartyApplicationAddSecretSuccess(t *testing.T) {
+	response := map[string]any{
+		"meta": map[string]any{
+			"id":          "secret-id",
+			"name":        "my-secret",
+			"status":      "active",
+			"expireTime":  1234,
+			"createdTime": 5678,
+		},
+		"cleartext": "secret-123",
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "id1", req["id"])
+		require.Equal(t, "my-secret", req["name"])
+		require.EqualValues(t, 1234, req["expireTime"])
+	}, response))
+	meta, cleartext, err := mgmt.ThirdPartyApplication().AddApplicationSecret(context.Background(), "id1", "my-secret", 1234)
+	require.NoError(t, err)
+	require.Equal(t, "secret-123", cleartext)
+	require.NotNil(t, meta)
+	require.Equal(t, "secret-id", meta.ID)
+	require.Equal(t, "my-secret", meta.Name)
+	require.Equal(t, "active", meta.Status)
+	require.EqualValues(t, 1234, meta.ExpireTime)
+	require.EqualValues(t, 5678, meta.CreatedTime)
+}
+
+func TestThirdPartyApplicationAddSecretErrorEmptyID(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	meta, cleartext, err := mgmt.ThirdPartyApplication().AddApplicationSecret(context.Background(), "", "my-secret", 0)
+	require.Error(t, err)
+	require.Nil(t, meta)
+	require.Empty(t, cleartext)
+}
+
+func TestThirdPartyApplicationAddSecretErrorEmptyName(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	meta, cleartext, err := mgmt.ThirdPartyApplication().AddApplicationSecret(context.Background(), "id1", "", 0)
+	require.Error(t, err)
+	require.Nil(t, meta)
+	require.Empty(t, cleartext)
+}
+
+func TestThirdPartyApplicationAddSecretError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	meta, cleartext, err := mgmt.ThirdPartyApplication().AddApplicationSecret(context.Background(), "id1", "my-secret", 0)
+	require.Error(t, err)
+	require.Nil(t, meta)
+	require.Empty(t, cleartext)
+}
+
+func TestThirdPartyApplicationRevealSecretSuccess(t *testing.T) {
+	response := map[string]any{"cleartext": "secret-123"}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.Equal(t, "id1", r.URL.Query().Get("id"))
+		require.Equal(t, "my-secret", r.URL.Query().Get("secretName"))
+	}, response))
+	res, err := mgmt.ThirdPartyApplication().RevealApplicationSecret(context.Background(), "id1", "my-secret")
+	require.NoError(t, err)
+	require.Equal(t, "secret-123", res)
+}
+
+func TestThirdPartyApplicationRevealSecretEmptyName(t *testing.T) {
+	response := map[string]any{"cleartext": "secret-123"}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, "id1", r.URL.Query().Get("id"))
+		require.Empty(t, r.URL.Query().Get("secretName"))
+	}, response))
+	res, err := mgmt.ThirdPartyApplication().RevealApplicationSecret(context.Background(), "id1", "")
+	require.NoError(t, err)
+	require.Equal(t, "secret-123", res)
+}
+
+func TestThirdPartyApplicationRevealSecretErrorEmptyID(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	res, err := mgmt.ThirdPartyApplication().RevealApplicationSecret(context.Background(), "", "my-secret")
+	require.Error(t, err)
+	require.Empty(t, res)
+}
+
+func TestThirdPartyApplicationRevealSecretError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.ThirdPartyApplication().RevealApplicationSecret(context.Background(), "test", "my-secret")
+	require.Error(t, err)
+	require.Empty(t, res)
+}
+
+func TestThirdPartyApplicationRevokeSecretSuccess(t *testing.T) {
+	response := map[string]any{
+		"secrets": []map[string]any{
+			{"id": "secret-id", "name": "remaining", "status": "active", "expireTime": 0, "createdTime": 5678},
+		},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "id1", req["id"])
+		require.Equal(t, "my-secret", req["name"])
+	}, response))
+	secrets, err := mgmt.ThirdPartyApplication().RevokeApplicationSecret(context.Background(), "id1", "my-secret")
+	require.NoError(t, err)
+	require.Len(t, secrets, 1)
+	require.Equal(t, "secret-id", secrets[0].ID)
+	require.Equal(t, "remaining", secrets[0].Name)
+}
+
+func TestThirdPartyApplicationRevokeSecretErrorEmptyID(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	secrets, err := mgmt.ThirdPartyApplication().RevokeApplicationSecret(context.Background(), "", "my-secret")
+	require.Error(t, err)
+	require.Nil(t, secrets)
+}
+
+func TestThirdPartyApplicationRevokeSecretError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	secrets, err := mgmt.ThirdPartyApplication().RevokeApplicationSecret(context.Background(), "test", "my-secret")
+	require.Error(t, err)
+	require.Nil(t, secrets)
 }
 
 func TestThirdPartyApplicationDeleteSuccess(t *testing.T) {
@@ -444,6 +576,111 @@ func TestSearchThirdPartyApplicationConsentError(t *testing.T) {
 	require.Zero(t, total)
 }
 
+func TestCreateThirdPartyApplicationConsent(t *testing.T) {
+	response := map[string]any{
+		"consent": map[string]any{
+			"id":           "consent1",
+			"appId":        "app1",
+			"userId":       "user1",
+			"scopes":       []any{"read", "write"},
+			"grantedBy":    "user1",
+			"createdTime":  1700000000,
+			"tenantId":     "tenant1",
+			"ExpireTime":   1800000000,
+			"modifiedTime": 1700000001,
+		},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.Equal(t, "/v1/mgmt/thirdparty/consents/create", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.Equal(t, map[string]any{
+			"appId":      "app1",
+			"userId":     "user1",
+			"scopes":     []any{"read", "write"},
+			"tenantId":   "tenant1",
+			"expireTime": float64(1800000000),
+		}, req)
+	}, response))
+	res, err := mgmt.ThirdPartyApplication().CreateConsent(context.Background(), &descope.ThirdPartyApplicationConsentCreateRequest{
+		AppID:      "app1",
+		UserID:     "user1",
+		Scopes:     []string{"read", "write"},
+		TenantID:   "tenant1",
+		ExpireTime: 1800000000,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "consent1", res.ID)
+	assert.Equal(t, "app1", res.AppID)
+	assert.Equal(t, "user1", res.UserID)
+	assert.Equal(t, []string{"read", "write"}, res.Scopes)
+	assert.Equal(t, "user1", res.GrantedBy)
+	assert.EqualValues(t, 1700000000, res.CreatedTime)
+	assert.Equal(t, "tenant1", res.TenantID)
+	assert.EqualValues(t, 1800000000, res.ExpireTime)
+	assert.EqualValues(t, 1700000001, res.ModifiedTime)
+}
+
+func TestCreateThirdPartyApplicationConsentOptionalFieldsEmpty(t *testing.T) {
+	response := map[string]any{
+		"consent": map[string]any{
+			"id":     "consent1",
+			"appId":  "app1",
+			"userId": "user1",
+		},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		assert.Equal(t, map[string]any{
+			"appId":      "app1",
+			"userId":     "user1",
+			"scopes":     nil,
+			"tenantId":   "",
+			"expireTime": float64(0),
+		}, req)
+	}, response))
+	res, err := mgmt.ThirdPartyApplication().CreateConsent(context.Background(), &descope.ThirdPartyApplicationConsentCreateRequest{
+		AppID:  "app1",
+		UserID: "user1",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "consent1", res.ID)
+	assert.Empty(t, res.TenantID)
+	assert.Zero(t, res.ExpireTime)
+}
+
+func TestCreateThirdPartyApplicationConsentInvalidArguments(t *testing.T) {
+	for name, request := range map[string]*descope.ThirdPartyApplicationConsentCreateRequest{
+		"nil request":   nil,
+		"empty app id":  {UserID: "user1", Scopes: []string{"read"}},
+		"empty user id": {AppID: "app1", Scopes: []string{"read"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mgmt := newTestMgmt(nil, helpers.DoOk(func(_ *http.Request) {
+				assert.Fail(t, "request should not be sent")
+			}))
+			res, err := mgmt.ThirdPartyApplication().CreateConsent(context.Background(), request)
+			require.ErrorIs(t, err, descope.ErrInvalidArguments)
+			require.Nil(t, res)
+		})
+	}
+}
+
+func TestCreateThirdPartyApplicationConsentError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.ThirdPartyApplication().CreateConsent(context.Background(), &descope.ThirdPartyApplicationConsentCreateRequest{
+		AppID:  "app1",
+		UserID: "user1",
+		Scopes: []string{"read"},
+	})
+	require.Error(t, err)
+	require.Nil(t, res)
+}
+
 func TestDeleteThirdPartyApplicationConsents(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
 		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
@@ -508,5 +745,435 @@ func TestDeleteThirdPartyApplicationBatchSuccess(t *testing.T) {
 func TestDeleteThirdPartyApplicationBatchError(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
 	err := mgmt.ThirdPartyApplication().DeleteApplicationBatch(context.Background(), nil)
+	require.Error(t, err)
+}
+
+// A rename must not carry any other field, so the app keeps its login page URL,
+// client type, PKCE and DPoP settings.
+func TestThirdPartyApplicationPatchSendsOnlyFieldsThatAreSet(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, map[string]any{"id": "id1", "name": "renamed"}, req)
+	}))
+	name := "renamed"
+	err := mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:   "id1",
+		Name: &name,
+	})
+	require.NoError(t, err)
+}
+
+func TestThirdPartyApplicationPatchSendsEveryFieldThatIsSet(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "id1", req["id"])
+		require.Equal(t, "renamed", req["name"])
+		require.Equal(t, "desc", req["description"])
+		require.Equal(t, "logo", req["logo"])
+		require.Equal(t, "http://dummy.com/login", req["loginPageUrl"])
+		require.Equal(t, []any{"http://dummy.com/callback"}, req["approvedCallbackUrls"])
+		require.Equal(t, []any{map[string]any{"name": "scope1", "description": "desc1", "values": nil}}, req["permissionsScopes"])
+		require.Equal(t, []any{map[string]any{"scope": "scope2", "description": "desc2", "claims": map[string]any{"email": "{{user.email}}"}}}, req["scopeClaimMapping"])
+		require.Equal(t, map[string]any{"issuers": map[string]any{"http://dummy.com": map[string]any{
+			"jwksUri":             "http://dummy.com/jwks",
+			"signAlgorithm":       "RS256",
+			"userInfoUri":         "http://dummy.com/userinfo",
+			"externalIdFieldName": "sub",
+		}}}, req["jwtBearerSettings"])
+		require.Equal(t, map[string]any{"k1": "v1"}, req["customAttributes"])
+		require.Equal(t, true, req["forcePkce"])
+		require.Equal(t, "clientId", req["defaultAudience"])
+		require.Equal(t, "confidential", req["clientType"])
+		require.Equal(t, true, req["forceDpop"])
+	}))
+	name, description, logo := "renamed", "desc", "logo"
+	loginPageURL, defaultAudience, clientType := "http://dummy.com/login", "clientId", "confidential"
+	callbackUrls := []string{"http://dummy.com/callback"}
+	permissionsScopes := []*descope.ThirdPartyApplicationScope{{Name: "scope1", Description: "desc1"}}
+	scopeClaimMapping := []*descope.ThirdPartyApplicationScopeClaimMapping{{Scope: "scope2", Description: "desc2", Claims: map[string]string{"email": "{{user.email}}"}}}
+	forcePkce, forceDpop := true, true
+	err := mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:                   "id1",
+		Name:                 &name,
+		Description:          &description,
+		Logo:                 &logo,
+		LoginPageURL:         &loginPageURL,
+		ApprovedCallbackUrls: &callbackUrls,
+		PermissionsScopes:    &permissionsScopes,
+		ScopeClaimMapping:    &scopeClaimMapping,
+		JWTBearerSettings: &descope.JWTBearerSettings{Issuers: map[string]*descope.IssuerSettings{
+			"http://dummy.com": {
+				JWKsURI:             "http://dummy.com/jwks",
+				SignAlgorithm:       "RS256",
+				UserInfoURI:         "http://dummy.com/userinfo",
+				ExternalIDFieldName: "sub",
+			},
+		}},
+		CustomAttributes: map[string]any{"k1": "v1"},
+		ForcePkce:        &forcePkce,
+		DefaultAudience:  &defaultAudience,
+		ClientType:       &clientType,
+		ForceDpop:        &forceDpop,
+	})
+	require.NoError(t, err)
+}
+
+// An explicitly set zero value is still sent, so a field can be cleared on purpose.
+func TestThirdPartyApplicationPatchSendsExplicitZeroValues(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, map[string]any{
+			"id":           "id1",
+			"loginPageUrl": "",
+			"forceDpop":    false,
+			"forcePkce":    false,
+		}, req)
+	}))
+	loginPageURL := ""
+	forceDpop, forcePkce := false, false
+	err := mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:           "id1",
+		LoginPageURL: &loginPageURL,
+		ForceDpop:    &forceDpop,
+		ForcePkce:    &forcePkce,
+	})
+	require.NoError(t, err)
+}
+
+func TestThirdPartyApplicationPatchKeepsForceDpopWhenCarried(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, true, req["forceDpop"])
+		require.Equal(t, "confidential", req["clientType"])
+	}))
+	name, clientType := "renamed", "confidential"
+	forceDpop := true
+	err := mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:         "id1",
+		Name:       &name,
+		ClientType: &clientType,
+		ForceDpop:  &forceDpop,
+	})
+	require.NoError(t, err)
+}
+
+func TestThirdPartyApplicationLoadReturnsForceDpop(t *testing.T) {
+	response := map[string]any{
+		"id":         "id1",
+		"name":       "abc",
+		"clientType": "confidential",
+		"forceDpop":  true,
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
+
+	res, err := mgmt.ThirdPartyApplication().LoadApplication(context.Background(), "id1")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "confidential", res.ClientType)
+	assert.True(t, res.ForceDpop, "a loaded application must report that it requires DPoP")
+
+	// Carrying the loaded values into an update keeps the requirement on.
+	mgmt = newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, true, req["forceDpop"])
+		require.Equal(t, "confidential", req["clientType"])
+	}))
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{
+		ID:         res.ID,
+		Name:       res.Name,
+		ClientType: res.ClientType,
+		ForceDpop:  res.ForceDpop,
+	}))
+}
+
+func TestThirdPartyApplicationAgenticAndCreatedBySentWhenSet(t *testing.T) {
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux", "cleartext": "secret"}))
+
+	_, _, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "agent", Agentic: true, CreatedBy: "owner@example.com"})
+	require.NoError(t, err)
+	// An update that never sets them must not send them, or it would reset the stored values.
+	err = mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "agent"})
+	require.NoError(t, err)
+
+	require.Len(t, bodies, 2)
+	assert.Equal(t, true, bodies[0]["agentic"])
+	assert.Equal(t, "owner@example.com", bodies[0]["createdBy"])
+	assert.NotContains(t, bodies[1], "agentic")
+	assert.NotContains(t, bodies[1], "createdBy")
+}
+
+func TestThirdPartyApplicationPatchAgenticAndCreatedBy(t *testing.T) {
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{}))
+
+	off, empty := false, ""
+	err := mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{ID: "id1", Agentic: &off, CreatedBy: &empty})
+	require.NoError(t, err)
+	err = mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{ID: "id1"})
+	require.NoError(t, err)
+
+	require.Len(t, bodies, 2)
+	assert.Equal(t, false, bodies[0]["agentic"])
+	assert.Equal(t, "", bodies[0]["createdBy"])
+	assert.NotContains(t, bodies[1], "agentic")
+	assert.NotContains(t, bodies[1], "createdBy")
+}
+
+func TestAllThirdPartyApplicationsLoadByCreatedByAndAgentic(t *testing.T) {
+	response := map[string]any{
+		"apps":  []map[string]any{{"id": "id1", "name": "agent", "agentic": true, "createdBy": "Ada"}},
+		"total": 1,
+	}
+	var body map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.NoError(t, helpers.ReadBody(r, &body))
+	}, response))
+
+	agentic := true
+	apps, total, err := mgmt.ThirdPartyApplication().LoadAllApplications(context.Background(), &descope.ThirdPartyApplicationSearchOptions{CreatedBy: "Ada", Agentic: &agentic})
+	require.NoError(t, err)
+	assert.Equal(t, "Ada", body["createdBy"])
+	assert.Equal(t, true, body["agentic"])
+	require.Equal(t, 1, total)
+	require.Len(t, apps, 1)
+	assert.True(t, apps[0].Agentic)
+	assert.Equal(t, "Ada", apps[0].CreatedBy)
+
+	body = nil
+	_, _, err = mgmt.ThirdPartyApplication().LoadAllApplications(context.Background(), nil)
+	require.NoError(t, err)
+	assert.NotContains(t, body, "createdBy")
+	assert.NotContains(t, body, "agentic")
+}
+
+func TestThirdPartyApplicationCreateUpdateSessionSettings(t *testing.T) {
+	enableInactivity := true
+	inactivityTime := int32(30)
+	inactivityTimeUnit := "minutes"
+	settings := &descope.ThirdPartyApplicationSessionSettings{
+		Enabled:                       true,
+		RefreshTokenExpiration:        7,
+		RefreshTokenExpirationUnit:    "days",
+		SessionTokenExpiration:        10,
+		SessionTokenExpirationUnit:    "minutes",
+		KeySessionTokenExpiration:     1,
+		KeySessionTokenExpirationUnit: "hours",
+		UserTemplateID:                "UT1",
+		KeyTemplateID:                 "KT1",
+		EnableInactivity:              &enableInactivity,
+		InactivityTime:                &inactivityTime,
+		InactivityTimeUnit:            &inactivityTimeUnit,
+	}
+	expected := map[string]any{
+		"enabled":                       true,
+		"refreshTokenExpiration":        float64(7),
+		"refreshTokenExpirationUnit":    "days",
+		"sessionTokenExpiration":        float64(10),
+		"sessionTokenExpirationUnit":    "minutes",
+		"keySessionTokenExpiration":     float64(1),
+		"keySessionTokenExpirationUnit": "hours",
+		"userTemplateId":                "UT1",
+		"keyTemplateId":                 "KT1",
+		"enableInactivity":              true,
+		"inactivityTime":                float64(30),
+		"inactivityTimeUnit":            "minutes",
+	}
+
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux", "cleartext": "secret"}))
+
+	_, _, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc", SessionSettings: settings})
+	require.NoError(t, err)
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc", SessionSettings: settings}))
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc"}))
+
+	require.Len(t, bodies, 3)
+	assert.Equal(t, expected, bodies[0]["sessionSettings"])
+	assert.Equal(t, expected, bodies[1]["sessionSettings"])
+	assert.NotContains(t, bodies[2], "sessionSettings")
+}
+
+func TestThirdPartyApplicationPatchSessionSettings(t *testing.T) {
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux"}))
+
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:              "id1",
+		SessionSettings: &descope.ThirdPartyApplicationSessionSettings{Enabled: true, SessionTokenExpiration: 5, SessionTokenExpirationUnit: "minutes"},
+	}))
+	description := "desc"
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{ID: "id1", Description: &description}))
+
+	require.Len(t, bodies, 2)
+	assert.Equal(t, map[string]any{"enabled": true, "sessionTokenExpiration": float64(5), "sessionTokenExpirationUnit": "minutes"}, bodies[0]["sessionSettings"])
+	assert.NotContains(t, bodies[1], "sessionSettings")
+}
+
+func TestThirdPartyApplicationLoadReturnsSessionSettings(t *testing.T) {
+	response := map[string]any{
+		"id":   "id1",
+		"name": "abc",
+		"sessionSettings": map[string]any{
+			"enabled":                    true,
+			"refreshTokenExpiration":     7,
+			"refreshTokenExpirationUnit": "days",
+			"userTemplateId":             "UT1",
+			"enableInactivity":           false,
+		},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
+
+	res, err := mgmt.ThirdPartyApplication().LoadApplication(context.Background(), "id1")
+	require.NoError(t, err)
+	require.NotNil(t, res.SessionSettings)
+	assert.True(t, res.SessionSettings.Enabled)
+	assert.EqualValues(t, 7, res.SessionSettings.RefreshTokenExpiration)
+	assert.Equal(t, "days", res.SessionSettings.RefreshTokenExpirationUnit)
+	assert.Equal(t, "UT1", res.SessionSettings.UserTemplateID)
+	require.NotNil(t, res.SessionSettings.EnableInactivity)
+	assert.False(t, *res.SessionSettings.EnableInactivity)
+	assert.Nil(t, res.SessionSettings.InactivityTime)
+}
+
+func TestThirdPartyApplicationCreateUpdateTokenHookSettings(t *testing.T) {
+	settings := &descope.ThirdPartyApplicationTokenHookSettings{
+		FlowID:    "token-hook",
+		Grants:    []string{"client_credentials", "refresh_token"},
+		TimeoutMs: 3000,
+		FailOpen:  true,
+	}
+	expected := map[string]any{
+		"flowId":    "token-hook",
+		"grants":    []any{"client_credentials", "refresh_token"},
+		"timeoutMs": float64(3000),
+		"failOpen":  true,
+	}
+
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux", "cleartext": "secret"}))
+
+	_, _, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc", TokenHookSettings: settings})
+	require.NoError(t, err)
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc", TokenHookSettings: settings}))
+	require.NoError(t, mgmt.ThirdPartyApplication().UpdateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{ID: "id1", Name: "abc"}))
+
+	require.Len(t, bodies, 3)
+	assert.Equal(t, expected, bodies[0]["tokenHookSettings"])
+	assert.Equal(t, expected, bodies[1]["tokenHookSettings"])
+	assert.NotContains(t, bodies[2], "tokenHookSettings")
+}
+
+func TestThirdPartyApplicationPatchTokenHookSettings(t *testing.T) {
+	var bodies []map[string]any
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		bodies = append(bodies, req)
+	}, map[string]any{"id": "qux"}))
+
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:                "id1",
+		TokenHookSettings: &descope.ThirdPartyApplicationTokenHookSettings{FlowID: "token-hook", Grants: []string{"jwt_bearer"}},
+	}))
+	// An empty FlowID removes the hook, so the field is still sent.
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{
+		ID:                "id1",
+		TokenHookSettings: &descope.ThirdPartyApplicationTokenHookSettings{},
+	}))
+	description := "desc"
+	require.NoError(t, mgmt.ThirdPartyApplication().PatchApplication(context.Background(), &descope.PatchThirdPartyApplicationRequest{ID: "id1", Description: &description}))
+
+	require.Len(t, bodies, 3)
+	assert.Equal(t, map[string]any{"flowId": "token-hook", "grants": []any{"jwt_bearer"}}, bodies[0]["tokenHookSettings"])
+	assert.Equal(t, map[string]any{}, bodies[1]["tokenHookSettings"])
+	assert.NotContains(t, bodies[2], "tokenHookSettings")
+}
+
+func TestThirdPartyApplicationLoadReturnsTokenHookSettings(t *testing.T) {
+	response := map[string]any{
+		"id":   "id1",
+		"name": "abc",
+		"tokenHookSettings": map[string]any{
+			"flowId":    "token-hook",
+			"grants":    []string{"client_credentials", "token_exchange"},
+			"timeoutMs": 1500,
+			"failOpen":  true,
+		},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
+
+	res, err := mgmt.ThirdPartyApplication().LoadApplication(context.Background(), "id1")
+	require.NoError(t, err)
+	require.NotNil(t, res.TokenHookSettings)
+	assert.Equal(t, "token-hook", res.TokenHookSettings.FlowID)
+	assert.Equal(t, []string{"client_credentials", "token_exchange"}, res.TokenHookSettings.Grants)
+	assert.EqualValues(t, 1500, res.TokenHookSettings.TimeoutMs)
+	assert.True(t, res.TokenHookSettings.FailOpen)
+
+	mgmt = newTestMgmt(nil, helpers.DoOkWithBody(nil, map[string]any{"id": "id2", "name": "abc"}))
+	res, err = mgmt.ThirdPartyApplication().LoadApplication(context.Background(), "id2")
+	require.NoError(t, err)
+	assert.Nil(t, res.TokenHookSettings)
+}
+
+func TestThirdPartyApplicationCreateRequestError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	id, secret, err := mgmt.ThirdPartyApplication().CreateApplication(context.Background(), &descope.ThirdPartyApplicationRequest{Name: "abc"})
+	require.Error(t, err)
+	require.Empty(t, id)
+	require.Empty(t, secret)
+}
+
+// A response body that is valid JSON but not the expected object makes every response decode fail.
+func TestThirdPartyApplicationMalformedResponse(t *testing.T) {
+	ctx := context.Background()
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not an object"))
+	tpa := mgmt.ThirdPartyApplication()
+
+	_, _, err := tpa.CreateApplication(ctx, &descope.ThirdPartyApplicationRequest{Name: "abc"})
+	require.Error(t, err)
+	_, err = tpa.LoadApplication(ctx, "id1")
+	require.Error(t, err)
+	_, _, err = tpa.LoadAllApplications(ctx, nil)
+	require.Error(t, err)
+	_, err = tpa.GetApplicationSecret(ctx, "id1")
+	require.Error(t, err)
+	_, _, err = tpa.AddApplicationSecret(ctx, "id1", "name", 0)
+	require.Error(t, err)
+	_, err = tpa.RevealApplicationSecret(ctx, "id1", "name")
+	require.Error(t, err)
+	_, err = tpa.RevokeApplicationSecret(ctx, "id1", "name")
+	require.Error(t, err)
+	_, err = tpa.RotateApplicationSecret(ctx, "id1")
+	require.Error(t, err)
+	_, err = tpa.CreateConsent(ctx, &descope.ThirdPartyApplicationConsentCreateRequest{AppID: "app1", UserID: "user1"})
+	require.Error(t, err)
+	_, _, err = tpa.SearchConsents(ctx, &descope.ThirdPartyApplicationConsentSearchOptions{})
 	require.Error(t, err)
 }

@@ -33,6 +33,7 @@ type MockManagement struct {
 	*MockEngine
 	*MockScopeClaimMapping
 	*MockJWTTemplate
+	*MockFamily
 }
 
 func (m *MockManagement) JWT() sdk.JWT {
@@ -129,6 +130,10 @@ func (m *MockManagement) ScopeClaimMapping() sdk.ScopeClaimMapping {
 
 func (m *MockManagement) JWTTemplate() sdk.JWTTemplate {
 	return m.MockJWTTemplate
+}
+
+func (m *MockManagement) Family() sdk.Family {
+	return m.MockFamily
 }
 
 // Mock JWT
@@ -244,12 +249,29 @@ type MockSSO struct {
 	ConfigureOIDCSettingsAssert func(tenantID string, settings *descope.SSOOIDCSettings, domains []string, ssoID string)
 	ConfigureOIDCSettingsError  error
 
+	ConfigureXAASettingsAssert func(tenantID string, settings *descope.SSOXAASettings, ssoID string)
+	ConfigureXAASettingsError  error
+
+	LoadXAASettingsAssert   func(tenantID string, ssoID string)
+	LoadXAASettingsResponse *descope.SSOXAASettingsResponse
+	LoadXAASettingsError    error
+
+	LoadAllXAASettingsAssert   func(tenantID string)
+	LoadAllXAASettingsResponse []*descope.SSOXAASettingsResponse
+	LoadAllXAASettingsError    error
+
+	DeleteXAASettingsAssert func(tenantID string, ssoID string)
+	DeleteXAASettingsError  error
+
 	NewSettingsAssert   func(tenantID string, ssoID string, displayName string)
 	NewSettingsResponse *descope.SSOTenantSettingsResponse
 	NewSettingsError    error
 
 	DeleteSettingsAssert func(tenantID string, ssoID string)
 	DeleteSettingsError  error
+
+	ConfigureAuthTypeAssert func(tenantID string, authType descope.SSOAuthType, ssoID string)
+	ConfigureAuthTypeError  error
 
 	GetSettingsAssert   func(tenantID string)
 	GetSettingsResponse *descope.SSOSettingsResponse
@@ -308,6 +330,41 @@ func (m *MockSSO) ConfigureOIDCSettings(_ context.Context, tenantID string, sett
 		m.ConfigureOIDCSettingsAssert(tenantID, settings, domains, ssoID)
 	}
 	return m.ConfigureOIDCSettingsError
+}
+
+func (m *MockSSO) ConfigureAuthType(_ context.Context, tenantID string, authType descope.SSOAuthType, ssoID string) error {
+	if m.ConfigureAuthTypeAssert != nil {
+		m.ConfigureAuthTypeAssert(tenantID, authType, ssoID)
+	}
+	return m.ConfigureAuthTypeError
+}
+
+func (m *MockSSO) ConfigureXAASettings(_ context.Context, tenantID string, settings *descope.SSOXAASettings, ssoID string) error {
+	if m.ConfigureXAASettingsAssert != nil {
+		m.ConfigureXAASettingsAssert(tenantID, settings, ssoID)
+	}
+	return m.ConfigureXAASettingsError
+}
+
+func (m *MockSSO) LoadXAASettings(_ context.Context, tenantID string, ssoID string) (*descope.SSOXAASettingsResponse, error) {
+	if m.LoadXAASettingsAssert != nil {
+		m.LoadXAASettingsAssert(tenantID, ssoID)
+	}
+	return m.LoadXAASettingsResponse, m.LoadXAASettingsError
+}
+
+func (m *MockSSO) LoadAllXAASettings(_ context.Context, tenantID string) ([]*descope.SSOXAASettingsResponse, error) {
+	if m.LoadAllXAASettingsAssert != nil {
+		m.LoadAllXAASettingsAssert(tenantID)
+	}
+	return m.LoadAllXAASettingsResponse, m.LoadAllXAASettingsError
+}
+
+func (m *MockSSO) DeleteXAASettings(_ context.Context, tenantID string, ssoID string) error {
+	if m.DeleteXAASettingsAssert != nil {
+		m.DeleteXAASettingsAssert(tenantID, ssoID)
+	}
+	return m.DeleteXAASettingsError
 }
 
 func (m *MockSSO) NewSettings(_ context.Context, tenantID string, ssoID string, displayName string) (*descope.SSOTenantSettingsResponse, error) {
@@ -447,6 +504,17 @@ type MockUser struct {
 	DeleteCustomAttributesResponse []*descope.CustomAttribute
 	DeleteCustomAttributesError    error
 
+	GetFamilyScopedCustomAttributesResponse []*descope.CustomAttribute
+	GetFamilyScopedCustomAttributesError    error
+
+	CreateFamilyScopedCustomAttributesAssert   func(attributes []*descope.CustomAttribute)
+	CreateFamilyScopedCustomAttributesResponse []*descope.CustomAttribute
+	CreateFamilyScopedCustomAttributesError    error
+
+	DeleteFamilyScopedCustomAttributesAssert   func(names []string)
+	DeleteFamilyScopedCustomAttributesResponse []*descope.CustomAttribute
+	DeleteFamilyScopedCustomAttributesError    error
+
 	ImportAssert   func(source string, users, hashes []byte, dryrun bool)
 	ImportResponse *descope.UserImportResponse
 	ImportError    error
@@ -538,6 +606,14 @@ type MockUser struct {
 	RemoveTenantResponse *descope.UserResponse
 	RemoveTenantError    error
 
+	AddFamiliesAssert   func(loginID string, familyAssociations []*descope.AssociatedFamily)
+	AddFamiliesResponse *descope.UserResponse
+	AddFamiliesError    error
+
+	RemoveFamiliesAssert   func(loginID string, familyIDs []string)
+	RemoveFamiliesResponse *descope.UserResponse
+	RemoveFamiliesError    error
+
 	SetTenantRoleAssert   func(loginID, tenantID string, roles []string)
 	SetTenantRoleResponse *descope.UserResponse
 	SetTenantRoleError    error
@@ -568,6 +644,9 @@ type MockUser struct {
 
 	RemoveTOTPSeedAssert func(loginID string)
 	RemoveTOTPSeedError  error
+
+	RemoveRecoveryCodesAssert func(loginIDOrUserID string)
+	RemoveRecoveryCodesError  error
 
 	ListTrustedDevicesAssert   func(loginIDsOrUserIDs []string)
 	ListTrustedDevicesResponse []*descope.UserTrustedDevice
@@ -607,6 +686,17 @@ type MockUser struct {
 
 	LogoutAssert func(id string, sessionTypes ...string)
 	LogoutError  error
+
+	LogoutSessionsCreatedBetweenAssert   func(before *time.Time, after *time.Time, sessionTypes ...string)
+	LogoutSessionsCreatedBetweenResponse *descope.LogoutSessionRange
+	LogoutSessionsCreatedBetweenError    error
+
+	ListLogoutSessionRangesAssert   func()
+	ListLogoutSessionRangesResponse []*descope.LogoutSessionRange
+	ListLogoutSessionRangesError    error
+
+	DeleteLogoutSessionRangeAssert func(id string)
+	DeleteLogoutSessionRangeError  error
 
 	HistoryAssert   func(userIDs []string)
 	HistoryResponse []*descope.UserHistoryResponse
@@ -715,6 +805,24 @@ func (m *MockUser) DeleteCustomAttributes(_ context.Context, names []string) ([]
 	return m.DeleteCustomAttributesResponse, m.DeleteCustomAttributesError
 }
 
+func (m *MockUser) GetFamilyScopedCustomAttributes(_ context.Context) ([]*descope.CustomAttribute, error) {
+	return m.GetFamilyScopedCustomAttributesResponse, m.GetFamilyScopedCustomAttributesError
+}
+
+func (m *MockUser) CreateFamilyScopedCustomAttributes(_ context.Context, attributes []*descope.CustomAttribute) ([]*descope.CustomAttribute, error) {
+	if m.CreateFamilyScopedCustomAttributesAssert != nil {
+		m.CreateFamilyScopedCustomAttributesAssert(attributes)
+	}
+	return m.CreateFamilyScopedCustomAttributesResponse, m.CreateFamilyScopedCustomAttributesError
+}
+
+func (m *MockUser) DeleteFamilyScopedCustomAttributes(_ context.Context, names []string) ([]*descope.CustomAttribute, error) {
+	if m.DeleteFamilyScopedCustomAttributesAssert != nil {
+		m.DeleteFamilyScopedCustomAttributesAssert(names)
+	}
+	return m.DeleteFamilyScopedCustomAttributesResponse, m.DeleteFamilyScopedCustomAttributesError
+}
+
 func (m *MockUser) DeleteByUserID(_ context.Context, userID string) error {
 	if m.DeleteAssert != nil {
 		m.DeleteAssert(userID)
@@ -769,6 +877,27 @@ func (m *MockUser) LogoutUserByUserID(_ context.Context, userID string, sessionT
 		m.LogoutAssert(userID, sessionTypes...)
 	}
 	return m.LogoutError
+}
+
+func (m *MockUser) LogoutSessionsCreatedBetween(_ context.Context, before *time.Time, after *time.Time, sessionTypes ...string) (*descope.LogoutSessionRange, error) {
+	if m.LogoutSessionsCreatedBetweenAssert != nil {
+		m.LogoutSessionsCreatedBetweenAssert(before, after, sessionTypes...)
+	}
+	return m.LogoutSessionsCreatedBetweenResponse, m.LogoutSessionsCreatedBetweenError
+}
+
+func (m *MockUser) ListLogoutSessionRanges(_ context.Context) ([]*descope.LogoutSessionRange, error) {
+	if m.ListLogoutSessionRangesAssert != nil {
+		m.ListLogoutSessionRangesAssert()
+	}
+	return m.ListLogoutSessionRangesResponse, m.ListLogoutSessionRangesError
+}
+
+func (m *MockUser) DeleteLogoutSessionRange(_ context.Context, id string) error {
+	if m.DeleteLogoutSessionRangeAssert != nil {
+		m.DeleteLogoutSessionRangeAssert(id)
+	}
+	return m.DeleteLogoutSessionRangeError
 }
 
 func (m *MockUser) SearchAll(_ context.Context, options *descope.UserSearchOptions) ([]*descope.UserResponse, int, error) {
@@ -904,6 +1033,20 @@ func (m *MockUser) RemoveTenant(_ context.Context, loginID string, tenantID stri
 	return m.RemoveTenantResponse, m.RemoveTenantError
 }
 
+func (m *MockUser) AddFamilies(_ context.Context, loginID string, familyAssociations []*descope.AssociatedFamily) (*descope.UserResponse, error) {
+	if m.AddFamiliesAssert != nil {
+		m.AddFamiliesAssert(loginID, familyAssociations)
+	}
+	return m.AddFamiliesResponse, m.AddFamiliesError
+}
+
+func (m *MockUser) RemoveFamilies(_ context.Context, loginID string, familyIDs []string) (*descope.UserResponse, error) {
+	if m.RemoveFamiliesAssert != nil {
+		m.RemoveFamiliesAssert(loginID, familyIDs)
+	}
+	return m.RemoveFamiliesResponse, m.RemoveFamiliesError
+}
+
 func (m *MockUser) SetTenantRoles(_ context.Context, loginID string, tenantID string, roles []string) (*descope.UserResponse, error) {
 	if m.SetTenantRoleAssert != nil {
 		m.SetTenantRoleAssert(loginID, tenantID, roles)
@@ -982,6 +1125,13 @@ func (m *MockUser) RemoveTOTPSeed(_ context.Context, loginID string) error {
 	return m.RemoveTOTPSeedError
 }
 
+func (m *MockUser) RemoveRecoveryCodes(_ context.Context, loginIDOrUserID string) error {
+	if m.RemoveRecoveryCodesAssert != nil {
+		m.RemoveRecoveryCodesAssert(loginIDOrUserID)
+	}
+	return m.RemoveRecoveryCodesError
+}
+
 func (m *MockUser) ListTrustedDevices(_ context.Context, loginIDsOrUserIDs []string) ([]*descope.UserTrustedDevice, error) {
 	if m.ListTrustedDevicesAssert != nil {
 		m.ListTrustedDevicesAssert(loginIDsOrUserIDs)
@@ -1055,7 +1205,7 @@ func (m *MockUser) History(_ context.Context, userIDs []string) ([]*descope.User
 // Mock Access Key
 
 type MockAccessKey struct {
-	CreateAssert     func(name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any)
+	CreateAssert     func(name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource)
 	CreateResponseFn func() (string, *descope.AccessKeyResponse)
 	CreateError      error
 
@@ -1067,7 +1217,7 @@ type MockAccessKey struct {
 	SearchAllResponse []*descope.AccessKeyResponse
 	SearchAllError    error
 
-	UpdateAssert   func(id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any)
+	UpdateAssert   func(id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource)
 	UpdateResponse *descope.AccessKeyResponse
 	UpdateError    error
 
@@ -1094,9 +1244,9 @@ type MockAccessKey struct {
 	RotateError      error
 }
 
-func (m *MockAccessKey) Create(_ context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (string, *descope.AccessKeyResponse, error) {
+func (m *MockAccessKey) Create(_ context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error) {
 	if m.CreateAssert != nil {
-		m.CreateAssert(name, description, expireTime, roles, tenants, userID, customClaims, permittedIPs, customAttributes)
+		m.CreateAssert(name, description, expireTime, roles, tenants, userID, customClaims, permittedIPs, customAttributes, resource)
 	}
 	var cleartext string
 	var key *descope.AccessKeyResponse
@@ -1120,9 +1270,9 @@ func (m *MockAccessKey) SearchAll(_ context.Context, req *descope.AccessKeysSear
 	return m.SearchAllResponse, m.SearchAllError
 }
 
-func (m *MockAccessKey) Update(_ context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (*descope.AccessKeyResponse, error) {
+func (m *MockAccessKey) Update(_ context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error) {
 	if m.UpdateAssert != nil {
-		m.UpdateAssert(id, name, description, roles, tenants, customClaims, permittedIPs, customAttributes)
+		m.UpdateAssert(id, name, description, roles, tenants, customClaims, permittedIPs, customAttributes, resource)
 	}
 	return m.UpdateResponse, m.UpdateError
 }
@@ -1224,6 +1374,9 @@ type MockTenant struct {
 
 	UpdateDefaultRolesAssert func(tenantID string, defaultRoles []string)
 	UpdateDefaultRolesError  error
+
+	PatchAssert func(tenantRequest *descope.PatchTenantRequest)
+	PatchError  error
 }
 
 func (m *MockTenant) Create(_ context.Context, tenantRequest *descope.TenantRequest) (id string, err error) {
@@ -1245,6 +1398,13 @@ func (m *MockTenant) Update(_ context.Context, id string, tenantRequest *descope
 		m.UpdateAssert(id, tenantRequest)
 	}
 	return m.UpdateError
+}
+
+func (m *MockTenant) Patch(_ context.Context, tenantRequest *descope.PatchTenantRequest) error {
+	if m.PatchAssert != nil {
+		m.PatchAssert(tenantRequest)
+	}
+	return m.PatchError
 }
 
 func (m *MockTenant) Delete(_ context.Context, id string, cascade bool) error {
@@ -1331,6 +1491,16 @@ type MockSSOApplication struct {
 	GetApplicationSecretAssert      func(id string)
 	GetApplicationSecretResponse    string
 	GetApplicationSecretError       error
+	AddApplicationSecretAssert      func(id string, name string, expireTime int32)
+	AddApplicationSecretMeta        *descope.ClientSecretMeta
+	AddApplicationSecretResponse    string
+	AddApplicationSecretError       error
+	RevealApplicationSecretAssert   func(id string, secretName string)
+	RevealApplicationSecretResponse string
+	RevealApplicationSecretError    error
+	RevokeApplicationSecretAssert   func(id string, name string)
+	RevokeApplicationSecretResponse []*descope.ClientSecretMeta
+	RevokeApplicationSecretError    error
 	RotateApplicationSecretAssert   func(id string)
 	RotateApplicationSecretResponse string
 	RotateApplicationSecretError    error
@@ -1406,6 +1576,27 @@ func (m *MockSSOApplication) GetApplicationSecret(_ context.Context, id string) 
 		m.GetApplicationSecretAssert(id)
 	}
 	return m.GetApplicationSecretResponse, m.GetApplicationSecretError
+}
+
+func (m *MockSSOApplication) AddApplicationSecret(_ context.Context, id string, name string, expireTime int32) (*descope.ClientSecretMeta, string, error) {
+	if m.AddApplicationSecretAssert != nil {
+		m.AddApplicationSecretAssert(id, name, expireTime)
+	}
+	return m.AddApplicationSecretMeta, m.AddApplicationSecretResponse, m.AddApplicationSecretError
+}
+
+func (m *MockSSOApplication) RevealApplicationSecret(_ context.Context, id string, secretName string) (string, error) {
+	if m.RevealApplicationSecretAssert != nil {
+		m.RevealApplicationSecretAssert(id, secretName)
+	}
+	return m.RevealApplicationSecretResponse, m.RevealApplicationSecretError
+}
+
+func (m *MockSSOApplication) RevokeApplicationSecret(_ context.Context, id string, name string) ([]*descope.ClientSecretMeta, error) {
+	if m.RevokeApplicationSecretAssert != nil {
+		m.RevokeApplicationSecretAssert(id, name)
+	}
+	return m.RevokeApplicationSecretResponse, m.RevokeApplicationSecretError
 }
 
 func (m *MockSSOApplication) RotateApplicationSecret(_ context.Context, id string) (string, error) {
@@ -1631,13 +1822,25 @@ type MockGroup struct {
 	LoadAllGroupsResponse []*descope.Group
 	LoadAllGroupsError    error
 
+	LoadAllGroupsWithSSOIDAssert   func(tenantID, ssoID string)
+	LoadAllGroupsWithSSOIDResponse []*descope.Group
+	LoadAllGroupsWithSSOIDError    error
+
 	LoadAllGroupsForMembersAssert   func(tenantID string, userIDs, loginIDs []string)
 	LoadAllGroupsForMembersResponse []*descope.Group
 	LoadAllGroupsForMembersError    error
 
+	LoadAllGroupsForMembersWithSSOIDAssert   func(tenantID string, userIDs, loginIDs []string, ssoID string)
+	LoadAllGroupsForMembersWithSSOIDResponse []*descope.Group
+	LoadAllGroupsForMembersWithSSOIDError    error
+
 	LoadAllGroupMembersAssert   func(tenantID, groupID string)
 	LoadAllGroupMembersResponse []*descope.Group
 	LoadAllGroupMembersError    error
+
+	LoadAllGroupMembersWithSSOIDAssert   func(tenantID, groupID, ssoID string)
+	LoadAllGroupMembersWithSSOIDResponse []*descope.Group
+	LoadAllGroupMembersWithSSOIDError    error
 }
 
 func (m *MockGroup) LoadAllGroups(_ context.Context, tenantID string) ([]*descope.Group, error) {
@@ -1647,6 +1850,13 @@ func (m *MockGroup) LoadAllGroups(_ context.Context, tenantID string) ([]*descop
 	return m.LoadAllGroupsResponse, m.LoadAllGroupsError
 }
 
+func (m *MockGroup) LoadAllGroupsWithSSOID(_ context.Context, tenantID, ssoID string) ([]*descope.Group, error) {
+	if m.LoadAllGroupsWithSSOIDAssert != nil {
+		m.LoadAllGroupsWithSSOIDAssert(tenantID, ssoID)
+	}
+	return m.LoadAllGroupsWithSSOIDResponse, m.LoadAllGroupsWithSSOIDError
+}
+
 func (m *MockGroup) LoadAllGroupsForMembers(_ context.Context, tenantID string, userIDs, loginIDs []string) ([]*descope.Group, error) {
 	if m.LoadAllGroupsForMembersAssert != nil {
 		m.LoadAllGroupsForMembersAssert(tenantID, userIDs, loginIDs)
@@ -1654,11 +1864,25 @@ func (m *MockGroup) LoadAllGroupsForMembers(_ context.Context, tenantID string, 
 	return m.LoadAllGroupsForMembersResponse, m.LoadAllGroupsForMembersError
 }
 
+func (m *MockGroup) LoadAllGroupsForMembersWithSSOID(_ context.Context, tenantID string, userIDs, loginIDs []string, ssoID string) ([]*descope.Group, error) {
+	if m.LoadAllGroupsForMembersWithSSOIDAssert != nil {
+		m.LoadAllGroupsForMembersWithSSOIDAssert(tenantID, userIDs, loginIDs, ssoID)
+	}
+	return m.LoadAllGroupsForMembersWithSSOIDResponse, m.LoadAllGroupsForMembersWithSSOIDError
+}
+
 func (m *MockGroup) LoadAllGroupMembers(_ context.Context, tenantID, groupID string) ([]*descope.Group, error) {
 	if m.LoadAllGroupMembersAssert != nil {
 		m.LoadAllGroupMembersAssert(tenantID, groupID)
 	}
 	return m.LoadAllGroupMembersResponse, m.LoadAllGroupMembersError
+}
+
+func (m *MockGroup) LoadAllGroupMembersWithSSOID(_ context.Context, tenantID, groupID, ssoID string) ([]*descope.Group, error) {
+	if m.LoadAllGroupMembersWithSSOIDAssert != nil {
+		m.LoadAllGroupMembersWithSSOIDAssert(tenantID, groupID, ssoID)
+	}
+	return m.LoadAllGroupMembersWithSSOIDResponse, m.LoadAllGroupMembersWithSSOIDError
 }
 
 // Mock Flows
@@ -1771,6 +1995,14 @@ type MockProject struct {
 	ImportSnapshotAssert func(req *descope.ImportSnapshotRequest)
 	ImportSnapshotError  error
 
+	ImportSnapshotAsyncAssert   func(req *descope.ImportSnapshotRequest)
+	ImportSnapshotAsyncResponse *descope.ImportSnapshotAsyncResponse
+	ImportSnapshotAsyncError    error
+
+	GetImportSnapshotProcessAssert   func(importID string)
+	GetImportSnapshotProcessResponse *descope.ImportSnapshotProcess
+	GetImportSnapshotProcessError    error
+
 	ValidateSnapshotAssert   func(req *descope.ValidateSnapshotRequest)
 	ValidateSnapshotError    error
 	ValidateSnapshotResponse *descope.ValidateSnapshotResponse
@@ -1791,6 +2023,21 @@ type MockProject struct {
 	ListProjectsAssert   func()
 	ListProjectsResponse []*descope.Project
 	ListProjectsError    error
+
+	RotateSignKeyAssert   func(req *descope.RotateSignKeyRequest)
+	RotateSignKeyResponse *descope.SignKey
+	RotateSignKeyError    error
+
+	CreateAdditionalSignKeyAssert   func(algorithm string)
+	CreateAdditionalSignKeyResponse *descope.SignKey
+	CreateAdditionalSignKeyError    error
+
+	RevokeSignKeyAssert func(keyID string)
+	RevokeSignKeyError  error
+
+	ListSignKeysAssert   func()
+	ListSignKeysResponse []*descope.SignKey
+	ListSignKeysError    error
 }
 
 func (m *MockProject) ExportSnapshot(_ context.Context, req *descope.ExportSnapshotRequest) (*descope.ExportSnapshotResponse, error) {
@@ -1805,6 +2052,20 @@ func (m *MockProject) ImportSnapshot(_ context.Context, req *descope.ImportSnaps
 		m.ImportSnapshotAssert(req)
 	}
 	return m.ImportSnapshotError
+}
+
+func (m *MockProject) ImportSnapshotAsync(_ context.Context, req *descope.ImportSnapshotRequest) (*descope.ImportSnapshotAsyncResponse, error) {
+	if m.ImportSnapshotAsyncAssert != nil {
+		m.ImportSnapshotAsyncAssert(req)
+	}
+	return m.ImportSnapshotAsyncResponse, m.ImportSnapshotAsyncError
+}
+
+func (m *MockProject) GetImportSnapshotProcess(_ context.Context, importID string) (*descope.ImportSnapshotProcess, error) {
+	if m.GetImportSnapshotProcessAssert != nil {
+		m.GetImportSnapshotProcessAssert(importID)
+	}
+	return m.GetImportSnapshotProcessResponse, m.GetImportSnapshotProcessError
 }
 
 func (m *MockProject) ValidateSnapshot(_ context.Context, req *descope.ValidateSnapshotRequest) (*descope.ValidateSnapshotResponse, error) {
@@ -1847,6 +2108,34 @@ func (m *MockProject) ListProjects(_ context.Context) ([]*descope.Project, error
 		m.ListProjectsAssert()
 	}
 	return m.ListProjectsResponse, m.ListProjectsError
+}
+
+func (m *MockProject) RotateSignKey(_ context.Context, req *descope.RotateSignKeyRequest) (*descope.SignKey, error) {
+	if m.RotateSignKeyAssert != nil {
+		m.RotateSignKeyAssert(req)
+	}
+	return m.RotateSignKeyResponse, m.RotateSignKeyError
+}
+
+func (m *MockProject) CreateAdditionalSignKey(_ context.Context, algorithm string) (*descope.SignKey, error) {
+	if m.CreateAdditionalSignKeyAssert != nil {
+		m.CreateAdditionalSignKeyAssert(algorithm)
+	}
+	return m.CreateAdditionalSignKeyResponse, m.CreateAdditionalSignKeyError
+}
+
+func (m *MockProject) RevokeSignKey(_ context.Context, keyID string) error {
+	if m.RevokeSignKeyAssert != nil {
+		m.RevokeSignKeyAssert(keyID)
+	}
+	return m.RevokeSignKeyError
+}
+
+func (m *MockProject) ListSignKeys(_ context.Context) ([]*descope.SignKey, error) {
+	if m.ListSignKeysAssert != nil {
+		m.ListSignKeysAssert()
+	}
+	return m.ListSignKeysResponse, m.ListSignKeysError
 }
 
 // Mock Audit
@@ -2237,12 +2526,25 @@ type MockThirdPartyApplication struct {
 	LoadApplicationResponse *descope.ThirdPartyApplication
 	LoadApplicationError    error
 
-	PatchApplicationAssert func(*descope.ThirdPartyApplicationRequest)
+	PatchApplicationAssert func(*descope.PatchThirdPartyApplicationRequest)
 	PatchApplicationError  error
 
 	GetApplicationSecretAssert   func(id string)
 	GetApplicationSecretResponse string
 	GetApplicationSecretError    error
+
+	AddApplicationSecretAssert   func(id string, name string, expireTime int32)
+	AddApplicationSecretMeta     *descope.ClientSecretMeta
+	AddApplicationSecretResponse string
+	AddApplicationSecretError    error
+
+	RevealApplicationSecretAssert   func(id string, secretName string)
+	RevealApplicationSecretResponse string
+	RevealApplicationSecretError    error
+
+	RevokeApplicationSecretAssert   func(id string, name string)
+	RevokeApplicationSecretResponse []*descope.ClientSecretMeta
+	RevokeApplicationSecretError    error
 
 	RotateApplicationSecretAssert   func(id string)
 	RotateApplicationSecretResponse string
@@ -2251,6 +2553,10 @@ type MockThirdPartyApplication struct {
 	LoadAllApplicationsResponse []*descope.ThirdPartyApplication
 	LoadAllApplicationsTotal    int
 	LoadAllApplicationsError    error
+
+	CreateConsentAssert   func(*descope.ThirdPartyApplicationConsentCreateRequest)
+	CreateConsentResponse *descope.ThirdPartyApplicationConsent
+	CreateConsentError    error
 
 	DeleteConsentsAssert func(*descope.ThirdPartyApplicationConsentDeleteOptions)
 	DeleteConsentsError  error
@@ -2303,7 +2609,7 @@ func (m *MockThirdPartyApplication) LoadAllApplications(_ context.Context, _ *de
 	return m.LoadAllApplicationsResponse, m.LoadAllApplicationsTotal, m.LoadAllApplicationsError
 }
 
-func (m *MockThirdPartyApplication) PatchApplication(_ context.Context, app *descope.ThirdPartyApplicationRequest) error {
+func (m *MockThirdPartyApplication) PatchApplication(_ context.Context, app *descope.PatchThirdPartyApplicationRequest) error {
 	if m.PatchApplicationAssert != nil {
 		m.PatchApplicationAssert(app)
 	}
@@ -2317,11 +2623,39 @@ func (m *MockThirdPartyApplication) GetApplicationSecret(_ context.Context, id s
 	return m.GetApplicationSecretResponse, m.GetApplicationSecretError
 }
 
+func (m *MockThirdPartyApplication) AddApplicationSecret(_ context.Context, id string, name string, expireTime int32) (*descope.ClientSecretMeta, string, error) {
+	if m.AddApplicationSecretAssert != nil {
+		m.AddApplicationSecretAssert(id, name, expireTime)
+	}
+	return m.AddApplicationSecretMeta, m.AddApplicationSecretResponse, m.AddApplicationSecretError
+}
+
+func (m *MockThirdPartyApplication) RevealApplicationSecret(_ context.Context, id string, secretName string) (string, error) {
+	if m.RevealApplicationSecretAssert != nil {
+		m.RevealApplicationSecretAssert(id, secretName)
+	}
+	return m.RevealApplicationSecretResponse, m.RevealApplicationSecretError
+}
+
+func (m *MockThirdPartyApplication) RevokeApplicationSecret(_ context.Context, id string, name string) ([]*descope.ClientSecretMeta, error) {
+	if m.RevokeApplicationSecretAssert != nil {
+		m.RevokeApplicationSecretAssert(id, name)
+	}
+	return m.RevokeApplicationSecretResponse, m.RevokeApplicationSecretError
+}
+
 func (m *MockThirdPartyApplication) RotateApplicationSecret(_ context.Context, id string) (string, error) {
 	if m.RotateApplicationSecretAssert != nil {
 		m.RotateApplicationSecretAssert(id)
 	}
 	return m.RotateApplicationSecretResponse, m.RotateApplicationSecretError
+}
+
+func (m *MockThirdPartyApplication) CreateConsent(_ context.Context, request *descope.ThirdPartyApplicationConsentCreateRequest) (*descope.ThirdPartyApplicationConsent, error) {
+	if m.CreateConsentAssert != nil {
+		m.CreateConsentAssert(request)
+	}
+	return m.CreateConsentResponse, m.CreateConsentError
 }
 
 func (m *MockThirdPartyApplication) DeleteConsents(_ context.Context, options *descope.ThirdPartyApplicationConsentDeleteOptions) error {
@@ -2543,7 +2877,7 @@ type MockManagementKey struct {
 	CreateResponseToken string
 	CreateError         error
 
-	UpdateAssert   func(id, name, description string, permittedIPs []string, status descope.MgmtKeyStatus)
+	UpdateAssert   func(id, name, description string, permittedIPs []string, status descope.MgmtKeyStatus, reBac *descope.MgmtKeyReBac)
 	UpdateResponse *descope.MgmtKey
 	UpdateError    error
 
@@ -2567,9 +2901,9 @@ func (m *MockManagementKey) Create(_ context.Context, name, description string, 
 	return m.CreateResponseKey, m.CreateResponseToken, m.CreateError
 }
 
-func (m *MockManagementKey) Update(_ context.Context, id, name, description string, permittedIPs []string, status descope.MgmtKeyStatus) (*descope.MgmtKey, error) {
+func (m *MockManagementKey) Update(_ context.Context, id, name, description string, permittedIPs []string, status descope.MgmtKeyStatus, reBac *descope.MgmtKeyReBac) (*descope.MgmtKey, error) {
 	if m.UpdateAssert != nil {
-		m.UpdateAssert(id, name, description, permittedIPs, status)
+		m.UpdateAssert(id, name, description, permittedIPs, status, reBac)
 	}
 	return m.UpdateResponse, m.UpdateError
 }
@@ -2703,6 +3037,10 @@ type MockList struct {
 	CheckTextResponse bool
 	CheckTextError    error
 
+	CheckTextsAssert   func(id string, texts []string, matchAll bool)
+	CheckTextsResponse bool
+	CheckTextsError    error
+
 	ClearAssert func(id string)
 	ClearError  error
 }
@@ -2793,6 +3131,13 @@ func (m *MockList) CheckText(_ context.Context, id string, text string) (bool, e
 		m.CheckTextAssert(id, text)
 	}
 	return m.CheckTextResponse, m.CheckTextError
+}
+
+func (m *MockList) CheckTexts(_ context.Context, id string, texts []string, matchAll bool) (bool, error) {
+	if m.CheckTextsAssert != nil {
+		m.CheckTextsAssert(id, texts, matchAll)
+	}
+	return m.CheckTextsResponse, m.CheckTextsError
 }
 
 func (m *MockList) Clear(_ context.Context, id string) error {
@@ -2986,4 +3331,152 @@ func (m *MockJWTTemplate) ApplyFromLibrary(_ context.Context, request *descope.A
 		m.ApplyFromLibraryAssert(request)
 	}
 	return m.ApplyFromLibraryResponse, m.ApplyFromLibraryError
+}
+
+// Mock Family
+
+type MockFamily struct {
+	CreateAssert   func(familyRequest *descope.FamilyRequest)
+	CreateResponse *descope.Family
+	CreateError    error
+
+	CreateWithIDAssert   func(id string, familyRequest *descope.FamilyRequest)
+	CreateWithIDResponse *descope.Family
+	CreateWithIDError    error
+
+	UpdateAssert   func(id string, familyRequest *descope.UpdateFamilyRequest)
+	UpdateResponse *descope.Family
+	UpdateError    error
+
+	DeleteAssert func(id string)
+	DeleteError  error
+
+	SearchAllAssert   func(options *descope.FamilySearchOptions)
+	SearchAllResponse []*descope.Family
+	SearchAllError    error
+
+	CreateDependentAssert   func(familyID string, dependent *descope.FamilyDependentRequest)
+	CreateDependentResponse *descope.UserResponse
+	CreateDependentError    error
+
+	DeleteDependentAssert func(userID string)
+	DeleteDependentError  error
+
+	ImpersonateDependentAssert   func(impersonatorUserIDOrLoginID string, dependentLoginID string, selectedFamily string)
+	ImpersonateDependentResponse string
+	ImpersonateDependentError    error
+
+	StopImpersonationAssert   func(jwt string, customClaims map[string]any, refreshDuration int32)
+	StopImpersonationResponse string
+	StopImpersonationError    error
+
+	GetSettingsResponse *descope.FamilySettings
+	GetSettingsError    error
+
+	ConfigureSettingsAssert   func(settings *descope.FamilySettingsRequest)
+	ConfigureSettingsResponse *descope.FamilySettings
+	ConfigureSettingsError    error
+
+	GetCustomAttributesResponse []*descope.CustomAttribute
+	GetCustomAttributesError    error
+
+	CreateCustomAttributesAssert   func(attributes []*descope.CustomAttribute)
+	CreateCustomAttributesResponse []*descope.CustomAttribute
+	CreateCustomAttributesError    error
+
+	DeleteCustomAttributesAssert   func(names []string)
+	DeleteCustomAttributesResponse []*descope.CustomAttribute
+	DeleteCustomAttributesError    error
+}
+
+func (m *MockFamily) Create(_ context.Context, familyRequest *descope.FamilyRequest) (*descope.Family, error) {
+	if m.CreateAssert != nil {
+		m.CreateAssert(familyRequest)
+	}
+	return m.CreateResponse, m.CreateError
+}
+
+func (m *MockFamily) CreateWithID(_ context.Context, id string, familyRequest *descope.FamilyRequest) (*descope.Family, error) {
+	if m.CreateWithIDAssert != nil {
+		m.CreateWithIDAssert(id, familyRequest)
+	}
+	return m.CreateWithIDResponse, m.CreateWithIDError
+}
+
+func (m *MockFamily) Update(_ context.Context, id string, familyRequest *descope.UpdateFamilyRequest) (*descope.Family, error) {
+	if m.UpdateAssert != nil {
+		m.UpdateAssert(id, familyRequest)
+	}
+	return m.UpdateResponse, m.UpdateError
+}
+
+func (m *MockFamily) Delete(_ context.Context, id string) error {
+	if m.DeleteAssert != nil {
+		m.DeleteAssert(id)
+	}
+	return m.DeleteError
+}
+
+func (m *MockFamily) SearchAll(_ context.Context, options *descope.FamilySearchOptions) ([]*descope.Family, error) {
+	if m.SearchAllAssert != nil {
+		m.SearchAllAssert(options)
+	}
+	return m.SearchAllResponse, m.SearchAllError
+}
+
+func (m *MockFamily) CreateDependent(_ context.Context, familyID string, dependent *descope.FamilyDependentRequest) (*descope.UserResponse, error) {
+	if m.CreateDependentAssert != nil {
+		m.CreateDependentAssert(familyID, dependent)
+	}
+	return m.CreateDependentResponse, m.CreateDependentError
+}
+
+func (m *MockFamily) DeleteDependent(_ context.Context, userID string) error {
+	if m.DeleteDependentAssert != nil {
+		m.DeleteDependentAssert(userID)
+	}
+	return m.DeleteDependentError
+}
+
+func (m *MockFamily) ImpersonateDependent(_ context.Context, impersonatorUserIDOrLoginID string, dependentLoginID string, selectedFamily string) (string, error) {
+	if m.ImpersonateDependentAssert != nil {
+		m.ImpersonateDependentAssert(impersonatorUserIDOrLoginID, dependentLoginID, selectedFamily)
+	}
+	return m.ImpersonateDependentResponse, m.ImpersonateDependentError
+}
+
+func (m *MockFamily) StopImpersonation(_ context.Context, jwt string, customClaims map[string]any, refreshDuration int32) (string, error) {
+	if m.StopImpersonationAssert != nil {
+		m.StopImpersonationAssert(jwt, customClaims, refreshDuration)
+	}
+	return m.StopImpersonationResponse, m.StopImpersonationError
+}
+
+func (m *MockFamily) GetSettings(_ context.Context) (*descope.FamilySettings, error) {
+	return m.GetSettingsResponse, m.GetSettingsError
+}
+
+func (m *MockFamily) ConfigureSettings(_ context.Context, settings *descope.FamilySettingsRequest) (*descope.FamilySettings, error) {
+	if m.ConfigureSettingsAssert != nil {
+		m.ConfigureSettingsAssert(settings)
+	}
+	return m.ConfigureSettingsResponse, m.ConfigureSettingsError
+}
+
+func (m *MockFamily) GetCustomAttributes(_ context.Context) ([]*descope.CustomAttribute, error) {
+	return m.GetCustomAttributesResponse, m.GetCustomAttributesError
+}
+
+func (m *MockFamily) CreateCustomAttributes(_ context.Context, attributes []*descope.CustomAttribute) ([]*descope.CustomAttribute, error) {
+	if m.CreateCustomAttributesAssert != nil {
+		m.CreateCustomAttributesAssert(attributes)
+	}
+	return m.CreateCustomAttributesResponse, m.CreateCustomAttributesError
+}
+
+func (m *MockFamily) DeleteCustomAttributes(_ context.Context, names []string) ([]*descope.CustomAttribute, error) {
+	if m.DeleteCustomAttributesAssert != nil {
+		m.DeleteCustomAttributesAssert(names)
+	}
+	return m.DeleteCustomAttributesResponse, m.DeleteCustomAttributesError
 }

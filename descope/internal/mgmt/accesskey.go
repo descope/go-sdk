@@ -15,11 +15,20 @@ type accessKey struct {
 
 var _ sdk.AccessKey = &accessKey{}
 
-func (a *accessKey) Create(ctx context.Context, name string, description string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (string, *descope.AccessKeyResponse, error) {
+func (a *accessKey) Create(ctx context.Context, name string, description string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error) {
 	if name == "" {
 		return "", nil, utils.NewInvalidArgumentError("name")
 	}
-	body := makeCreateAccessKeyBody(name, expireTime, roleNames, tenants, userID, customClaims, description, permittedIPs, customAttributes)
+	if resource != nil && resource.Remove {
+		return "", nil, utils.NewInvalidArgumentError("resource.Remove")
+	}
+	if resource != nil && resource.ID == "" {
+		return "", nil, utils.NewInvalidArgumentError("resource.ID")
+	}
+	if resource != nil && len(resource.Scopes) == 0 {
+		return "", nil, utils.NewInvalidArgumentError("resource.Scopes")
+	}
+	body := makeCreateAccessKeyBody(name, expireTime, roleNames, tenants, userID, customClaims, description, permittedIPs, customAttributes, resource)
 	res, err := a.client.DoPostRequest(ctx, api.Routes.ManagementAccessKeyCreate(), body, nil, "")
 	if err != nil {
 		return "", nil, err
@@ -49,12 +58,20 @@ func (a *accessKey) SearchAll(ctx context.Context, request *descope.AccessKeysSe
 	return unmarshalAccessKeySearchAllResponse(res)
 }
 
-func (a *accessKey) Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (*descope.AccessKeyResponse, error) {
+func (a *accessKey) Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error) {
 	if id == "" {
 		return nil, utils.NewInvalidArgumentError("id")
 	}
 	if name == "" {
 		return nil, utils.NewInvalidArgumentError("name")
+	}
+	if resource != nil && resource.Remove && (resource.ID != "" || resource.Scopes != nil) {
+		return nil, utils.NewInvalidArgumentError("resource.Remove")
+	}
+	// The scopes are never carried over from the key, so setting or changing the resource always names them, and an
+	// empty resource is a mistake rather than a removal
+	if resource != nil && !resource.Remove && len(resource.Scopes) == 0 {
+		return nil, utils.NewInvalidArgumentError("resource.Scopes")
 	}
 	body := map[string]any{"id": id, "name": name}
 	if description != nil {
@@ -74,6 +91,14 @@ func (a *accessKey) Update(ctx context.Context, id, name string, description *st
 	}
 	if len(customAttributes) > 0 {
 		body["customAttributes"] = customAttributes
+	}
+	if resource != nil {
+		if resource.Remove {
+			// an empty resource removes the key's resource
+			body["resource"] = map[string]any{}
+		} else {
+			body["resource"] = makeAccessKeyResourceBody(resource)
+		}
 	}
 	res, err := a.client.DoPostRequest(ctx, api.Routes.ManagementAccessKeyUpdate(), body, nil, "")
 	if err != nil {
@@ -148,8 +173,8 @@ func (a *accessKey) Rotate(ctx context.Context, id string) (string, *descope.Acc
 	return unmarshalCreatedAccessKeyResponse(res)
 }
 
-func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, description string, permittedIPs []string, customAttributes map[string]any) map[string]any {
-	return map[string]any{
+func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, description string, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) map[string]any {
+	body := map[string]any{
 		"name":             name,
 		"expireTime":       expireTime,
 		"roleNames":        roleNames,
@@ -160,6 +185,21 @@ func makeCreateAccessKeyBody(name string, expireTime int64, roleNames []string, 
 		"permittedIps":     permittedIPs,
 		"customAttributes": customAttributes,
 	}
+	if resource != nil {
+		body["resource"] = makeAccessKeyResourceBody(resource)
+	}
+	return body
+}
+
+// makeAccessKeyResourceBody builds the resource of a create or update request. Create and Update reject a resource
+// without scopes before calling it, so the scopes are always sent; the ID is omitted on an update that keeps the
+// key's current resource.
+func makeAccessKeyResourceBody(resource *descope.AccessKeyResource) map[string]any {
+	body := map[string]any{"scopes": resource.Scopes}
+	if resource.ID != "" {
+		body["id"] = resource.ID
+	}
+	return body
 }
 
 func unmarshalCreatedAccessKeyResponse(res *api.HTTPResponse) (string, *descope.AccessKeyResponse, error) {

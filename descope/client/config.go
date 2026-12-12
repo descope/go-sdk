@@ -31,6 +31,11 @@ type Config struct {
 	// PublicKey (optional, "") - used to override or implicitly use a dedicated public key in order to decrypt and validate the JWT tokens
 	// during ValidateSessionRequest(). If empty, will attempt to fetch all public keys from the specified project id.
 	PublicKey string
+	// JWTEncryptionKeys (optional, nil) - the project's JWT encryption keys, used to decrypt encrypted (JWE) session and refresh
+	// tokens before validating them. Each entry is a JWK (kty oct, 256 bits, with its kid) or a JWK Set of such keys. Keep previous
+	// keys here after a rotation so the tokens they encrypted still validate. Tokens that are not encrypted are validated as before.
+	// If empty, this value is retrieved from the DESCOPE_JWT_ENCRYPTION_KEYS environment variable instead.
+	JWTEncryptionKeys []string
 	// DescopeBaseURL (optional, "https://api.descope.com") - override the default base URL used to communicate with descope services.
 	DescopeBaseURL string
 	// FGACacheURL (optional, "") - pass FGA calls through a cache service, if set.
@@ -41,6 +46,8 @@ type Config struct {
 	CertificateVerify api.CertificateVerifyMode
 	// RequestTimeout (optional, 60 seconds) - override the HTTP request timeout when using the default client.
 	RequestTimeout time.Duration
+	// MinTLSVersion (optional, tls.VersionTLS12) - minimum TLS version when using the default client.
+	MinTLSVersion uint16
 	// CustomDefaultHeaders (optional, nil) - add custom headers to all requests used to communicate with descope services.
 	CustomDefaultHeaders map[string]string
 	// ExternalRequestID (optional, nil) - External request ID, it will appear in audit logs, for tracking full path of a request.
@@ -92,6 +99,14 @@ func (c *Config) setPublicKey() string {
 		}
 	}
 	return c.PublicKey
+}
+
+func (c *Config) setJWTEncryptionKeys() {
+	if len(c.JWTEncryptionKeys) == 0 {
+		if keys := utils.GetJWTEncryptionKeysEnvVariable(); keys != "" {
+			c.JWTEncryptionKeys = []string{keys}
+		}
+	}
 }
 
 func (c *Config) setManagementKey() string {
