@@ -1272,7 +1272,7 @@ res, err := descopeClient.Management.AccessKey().Create(context.Background(), "a
     },
 	"",
     map[string]any{"k1": "v1"},
-	nil, map[string]any{"attributeName": "attributeValue"})
+	nil, map[string]any{"attributeName": "attributeValue"}, nil)
 
 // Load specific access key
 res, err := descopeClient.Management.AccessKey().Load(context.Background(), "access-key-id")
@@ -1288,7 +1288,28 @@ if err == nil {
 // Update access key
 // If description, roles, tenants, customClaims, permittedIPs, or customAttributes are nil, their existing values will be preserved. If you want to remove them, pass an empty slice or map.
 updatedDescription := "Updated description"
-res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "updated-name", &updatedDescription, []string{"role"}, nil, map[string]any{"k1": "v1"}, []string{"1.2.3.4"}, map[string]any{"attributeName": "attributeValue"})
+res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "updated-name", &updatedDescription, []string{"role"}, nil, map[string]any{"k1": "v1"}, []string{"1.2.3.4"}, map[string]any{"attributeName": "attributeValue"}, nil)
+
+// An access key can be bound to a resource and a selection of the resource's permission scopes.
+// Exchanging such a key returns a token whose audience is the resource's URIs, and whose permissions
+// are only those granted by the selected scopes (capped by the user's permissions when userID is set).
+// A key bound to a resource has no roles.
+cleartext, res, err := descopeClient.Management.AccessKey().Create(context.Background(), "access-key-2", "", 0, nil, nil, "", nil, nil, nil,
+	&descope.AccessKeyResource{ID: "resource-id", Scopes: []string{"read", "write"}})
+
+// Update the selected scopes of a key bound to a resource, keeping its resource. A nil resource keeps both as they are.
+res, err := descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{Scopes: []string{"read"}})
+
+// Move a key to another resource (or bind a regular key without roles to one) by setting the resource ID.
+// The scopes are required, since they are not carried over from the current resource.
+res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{ID: "other-resource-id", Scopes: []string{"read"}})
+
+// Remove the resource explicitly with Remove, turning the key back into a regular key that can have roles.
+// This is rejected for a key created with a userID, and does nothing for a key with no resource.
+res, err = descopeClient.Management.AccessKey().Update(context.Background(), "access-key-id", "access-key-2", nil, nil, nil, nil, nil, nil,
+	&descope.AccessKeyResource{Remove: true})
 
 // Access keys can be deactivated to prevent usage. This can be undone using "activate".
 err := descopeClient.Management.AccessKey().Deactivate(context.Background(), "access-key-id")
@@ -1313,6 +1334,12 @@ loginOptions := &descope.AccessKeyLoginOptions{
 	CustomClaims: map[string]any{"k1": "v1"},
 }
 ok, token, err := descopeClient.Auth.ExchangeAccessKey(context.Background(), "accessKey", loginOptions)
+
+// For an access key bound to a resource, you can optionally name the resource you want a token for.
+// It must exactly match one of the resource's URIs, otherwise the exchange fails.
+ok, token, err = descopeClient.Auth.ExchangeAccessKey(context.Background(), "accessKey", &descope.AccessKeyLoginOptions{
+	Resource: "https://api.example.com",
+})
 ```
 
 ### Manage SSO Setting

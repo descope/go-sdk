@@ -633,7 +633,16 @@ type AccessKey interface {
 	// The description parameter is an optional text providing a brief summary about the access key.
 	// The permittedIPs parameter is an optional list of IP addresses or CIDR ranges that are allowed to use this access key.
 	// If not provided, all IPs are allowed.
-	Create(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (string, *descope.AccessKeyResponse, error)
+	// The resource parameter is optional, and binds the key to one resource and a selection
+	// of the resource's permission scopes. Its ID and at least one scope are required. A nil
+	// resource creates a regular access key.
+	//
+	// Exchanging a key bound to a resource returns a token whose audience is the resource's URIs,
+	// and whose permissions are only those granted by the selected scopes. For a key with a userID,
+	// the permissions are also capped by the user's current permissions. A key bound to a resource
+	// cannot have roles, so roles must be empty and tenants must not specify roles. The resource
+	// can be changed or removed later with Update.
+	Create(ctx context.Context, name string, description string, expireTime int64, roles []string, tenants []*descope.AssociatedTenant, userID string, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (string, *descope.AccessKeyResponse, error)
 
 	// Load an existing access key.
 	//
@@ -650,8 +659,19 @@ type AccessKey interface {
 	// The parameters follow the same convention as those for the Create function.
 	// If description, roles, tenants, customClaims, or permittedIPs are nil, their existing values will be preserved.
 	//
+	// The resource parameter changes the resource the key is bound to:
+	//   - nil keeps the key's resource and scopes as they are.
+	//   - &descope.AccessKeyResource{ID: "resource-id", Scopes: []string{...}} binds the key to that resource with
+	//     those scopes. This also works on a key that is not bound to a resource yet, which must then have no roles.
+	//     The scopes are not carried over from the current resource, so they are required.
+	//   - &descope.AccessKeyResource{Scopes: []string{...}} keeps the key's current resource and replaces its
+	//     scopes. A key bound to a resource must keep at least one scope, so a resource without scopes is rejected.
+	//   - &descope.AccessKeyResource{Remove: true} removes the resource, turning the key back into a regular key
+	//     that can have roles. Remove cannot be combined with ID or Scopes. It is rejected for a key with a userID,
+	//     which would otherwise carry all of the user's roles, and does nothing for a key with no resource.
+	//
 	// IMPORTANT: id and name are mandatory parameters.
-	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any) (*descope.AccessKeyResponse, error)
+	Update(ctx context.Context, id, name string, description *string, roles []string, tenants []*descope.AssociatedTenant, customClaims map[string]any, permittedIPs []string, customAttributes map[string]any, resource *descope.AccessKeyResource) (*descope.AccessKeyResponse, error)
 
 	// Deactivate an existing access key.
 	//
