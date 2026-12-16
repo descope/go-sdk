@@ -2201,6 +2201,7 @@ type Client struct {
 	Conf              ClientParams
 	sdkInfo           *sdkInfo
 	rateLimitTier     string // Rate limit tier from handshake (tier1/tier2/tier3/tier4)
+	fgaLicenseType    string
 }
 type HTTPResponse struct {
 	Req     *http.Request
@@ -2561,17 +2562,22 @@ func (c *Client) addDescopeHeaders(req *http.Request) {
 	if c.rateLimitTier != "" {
 		req.Header.Set("x-descope-license", c.rateLimitTier)
 	}
+	if c.fgaLicenseType != "" && (strings.Contains(req.URL.Path, "/mgmt/fga/") || strings.Contains(req.URL.Path, "/mgmt/authz/")) {
+		req.Header.Set("x-descope-fga-license", c.fgaLicenseType)
+	}
 }
 
 func (c *Client) FetchLicense(ctx context.Context) (string, error) {
 	var resp struct {
-		RateLimitTier string `json:"rateLimitTier"`
+		RateLimitTier  string `json:"rateLimitTier"`
+		FGALicenseType string `json:"fgaLicenseType"`
 	}
 	opts := &HTTPRequest{ResBodyObj: &resp}
 	_, err := c.DoGetRequest(ctx, Routes.ManagementLicense(), opts, "")
 	if err != nil {
 		return "", err
 	}
+	c.fgaLicenseType = resp.FGALicenseType
 	if resp.RateLimitTier == "" {
 		return "", fmt.Errorf("empty rate limit tier returned from server")
 	}

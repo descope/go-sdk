@@ -440,6 +440,25 @@ func TestFetchLicense_Success(t *testing.T) {
 	rateLimitTier, err := c.FetchLicense(context.Background())
 	require.NoError(t, err)
 	assert.EqualValues(t, expectedLicenseType, rateLimitTier)
+	assert.Empty(t, c.fgaLicenseType)
+}
+
+func TestFetchLicense_FGALicenseType(t *testing.T) {
+	c := NewClient(ClientParams{
+		ProjectID:     "test-project",
+		ManagementKey: "test-key",
+		DefaultClient: mocks.NewTestClient(func(_ *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"rateLimitTier": "tier4", "fgaLicenseType": "fga-enterprise"}`)),
+			}, nil
+		}),
+	})
+
+	rateLimitTier, err := c.FetchLicense(context.Background())
+	require.NoError(t, err)
+	assert.EqualValues(t, "tier4", rateLimitTier)
+	assert.EqualValues(t, "fga-enterprise", c.fgaLicenseType)
 }
 
 func TestFetchLicense_APIError(t *testing.T) {
@@ -663,6 +682,43 @@ func TestLicenseHeader_UpdatedDynamically(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.EqualValues(t, 4, requestCount, "Expected 4 requests to be made")
+}
+
+func TestFGALicenseHeader(t *testing.T) {
+	tests := []struct {
+		name           string
+		fgaLicenseType string
+		path           string
+		options        *HTTPRequest
+		expected       string
+	}{
+		{name: "FGA path", fgaLicenseType: "fga-enterprise", path: Routes.ManagementFGACheck(), expected: "fga-enterprise"},
+		{name: "FGA cache URL", fgaLicenseType: "fga-enterprise", path: Routes.ManagementFGACheck(), options: &HTTPRequest{BaseURL: "https://fgacache.example.com"}, expected: "fga-enterprise"},
+		{name: "authz path", fgaLicenseType: "fga-enterprise", path: Routes.ManagementAuthzSchemaDelete(), expected: "fga-enterprise"},
+		{name: "non-FGA path", fgaLicenseType: "fga-enterprise", path: Routes.ManagementUserLoad()},
+		{name: "empty license", path: Routes.ManagementFGACheck()},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			headerChecked := false
+			c := NewClient(ClientParams{
+				ProjectID: "test-project",
+				DefaultClient: mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
+					_, present := r.Header["X-Descope-Fga-License"]
+					assert.Equal(t, tt.expected != "", present)
+					assert.EqualValues(t, tt.expected, r.Header.Get("x-descope-fga-license"))
+					headerChecked = true
+					return &http.Response{StatusCode: http.StatusOK}, nil
+				}),
+			})
+			c.fgaLicenseType = tt.fgaLicenseType
+
+			_, err := c.DoPostRequest(context.Background(), tt.path, nil, tt.options, "")
+			require.NoError(t, err)
+			assert.True(t, headerChecked)
+		})
+	}
 }
 
 // zeroRetryDelays replaces retryDelays with zero durations for the duration of a test,

@@ -175,6 +175,30 @@ func TestFetchLicenseSuccess(t *testing.T) {
 	assert.NotNil(t, client)
 }
 
+func TestFetchLicenseFGALicenseType(t *testing.T) {
+	fgaHeaders := map[string]string{}
+	mockClient := mocks.NewTestClient(func(r *http.Request) (*http.Response, error) {
+		body := `{}`
+		if strings.Contains(r.URL.Path, "mgmt/license") {
+			body = `{"rateLimitTier":"tier4","fgaLicenseType":"fga-enterprise"}`
+		}
+		fgaHeaders[r.URL.Path] = r.Header.Get("x-descope-fga-license")
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})
+	client, err := NewWithConfig(&Config{
+		ProjectID:     "test",
+		ManagementKey: "mgmt-key",
+		DefaultClient: mockClient,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, client.Management.FGA().DeleteRelations(context.Background(), []*descope.FGARelation{{Resource: "r", ResourceType: "doc", Relation: "owner", Target: "u", TargetType: "user"}}))
+	require.NoError(t, client.Management.Tenant().Delete(context.Background(), "t1", false))
+	assert.Equal(t, "fga-enterprise", fgaHeaders["/v1/mgmt/fga/relations/delete"])
+	assert.Contains(t, fgaHeaders, "/v1/mgmt/tenant/delete")
+	assert.Empty(t, fgaHeaders["/v1/mgmt/tenant/delete"])
+}
+
 func TestConcurrentClients(t *testing.T) {
 	// This test should be run with the 'race' flag, to ensure that
 	// creating two client in a concurrent manner is safe
