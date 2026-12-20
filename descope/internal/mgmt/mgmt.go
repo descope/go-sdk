@@ -25,6 +25,7 @@ type managementService struct {
 	ssoApplication        sdk.SSOApplication
 	user                  sdk.User
 	accessKey             sdk.AccessKey
+	scimKey               sdk.SCIMKey
 	sso                   sdk.SSO
 	password              sdk.PasswordManagement
 	jwt                   sdk.JWT
@@ -57,6 +58,7 @@ func NewManagement(conf ManagementParams, provider *auth.Provider, c *api.Client
 	service.outboundApplication = &outboundApplication{managementBase: base}
 	service.user = &user{managementBase: base}
 	service.accessKey = &accessKey{managementBase: base}
+	service.scimKey = &scimKey{managementBase: base}
 	service.sso = &sso{managementBase: base}
 	service.jwt = &jwt{managementBase: base, provider: provider}
 	service.permission = &permission{managementBase: base}
@@ -97,6 +99,11 @@ func (mgmt *managementService) User() sdk.User {
 func (mgmt *managementService) AccessKey() sdk.AccessKey {
 	mgmt.ensureManagementKey()
 	return mgmt.accessKey
+}
+
+func (mgmt *managementService) SCIMKey() sdk.SCIMKey {
+	mgmt.ensureManagementKey()
+	return mgmt.scimKey
 }
 
 func (mgmt *managementService) SSO() sdk.SSO {

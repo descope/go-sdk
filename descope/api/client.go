@@ -191,6 +191,12 @@ var (
 			accessKeyDelete:                       "mgmt/accesskey/delete",
 			accessKeyDeleteBatch:                  "mgmt/accesskey/delete/batch",
 			accessKeyRotate:                       "mgmt/accesskey/rotate",
+			scimKeyCreate:                         "mgmt/scim/key/create",
+			scimKeyRotate:                         "mgmt/scim/key/rotate",
+			scimKeyUpdate:                         "mgmt/scim/key/update",
+			scimKeyRevoke:                         "mgmt/scim/key/revoke",
+			scimKeyActivate:                       "mgmt/scim/key/activate",
+			scimKeyLoad:                           "mgmt/scim/key",
 			ssoSettings:                           "mgmt/sso/settings",
 			ssoLoadSettings:                       "mgmt/sso/settings",     // v2 only
 			ssoLoadAllSettings:                    "mgmt/sso/settings/all", // v2 only
@@ -560,6 +566,13 @@ type mgmtEndpoints struct {
 	accessKeyDelete          string
 	accessKeyDeleteBatch     string
 	accessKeyRotate          string
+
+	scimKeyCreate   string
+	scimKeyRotate   string
+	scimKeyUpdate   string
+	scimKeyRevoke   string
+	scimKeyActivate string
+	scimKeyLoad     string
 
 	//* Deprecated (use the below value instead) *//
 	ssoSettings string
@@ -1396,6 +1409,30 @@ func (e *endpoints) ManagementAccessKeyDeleteBatch() string {
 
 func (e *endpoints) ManagementAccessKeyRotate() string {
 	return path.Join(e.version, e.mgmt.accessKeyRotate)
+}
+
+func (e *endpoints) ManagementSCIMKeyCreate() string {
+	return path.Join(e.version, e.mgmt.scimKeyCreate)
+}
+
+func (e *endpoints) ManagementSCIMKeyRotate() string {
+	return path.Join(e.version, e.mgmt.scimKeyRotate)
+}
+
+func (e *endpoints) ManagementSCIMKeyUpdate() string {
+	return path.Join(e.version, e.mgmt.scimKeyUpdate)
+}
+
+func (e *endpoints) ManagementSCIMKeyRevoke() string {
+	return path.Join(e.version, e.mgmt.scimKeyRevoke)
+}
+
+func (e *endpoints) ManagementSCIMKeyActivate() string {
+	return path.Join(e.version, e.mgmt.scimKeyActivate)
+}
+
+func (e *endpoints) ManagementSCIMKeyLoad() string {
+	return path.Join(e.version, e.mgmt.scimKeyLoad)
 }
 
 func (e *endpoints) ManagementSSOLoadSettings() string {

@@ -718,6 +718,66 @@ type AccessKey interface {
 	Rotate(ctx context.Context, id string) (string, *descope.AccessKeyResponse, error)
 }
 
+// Provides functions for managing the SCIM access keys of a tenant. A SCIM key is an access key
+// scoped to one tenant and SSO configuration, which an identity provider uses as its SCIM bearer token.
+//
+// The ssoID parameter of every function is optional. An empty ssoID targets the tenant's default SSO
+// configuration, not every configuration, except in Load where it returns the keys of every configuration.
+type SCIMKey interface {
+	// Create a new SCIM access key for a tenant. Existing SCIM keys of the same SSO configuration stay valid.
+	// IMPORTANT: The returned cleartext is the bearer token for the identity provider. It is returned
+	// only once, so save it in a secure manner.
+	//
+	// The tenantID parameter is required. An empty name is replaced with one derived from the tenant and
+	// SSO configuration. An expireTime of 0 means the key never expires. The permittedIPs parameter is an
+	// optional list of IP addresses or CIDR ranges the key may be used from. The tenant's permitted IPs
+	// apply either way.
+	Create(ctx context.Context, tenantID, ssoID, name, description string, expireTime int64, permittedIPs []string) (*descope.SCIMKeyCreateResponse, error)
+
+	// Rotate the SCIM access keys of a tenant: create a new key and revoke the existing keys of the same SSO
+	// configuration according to revokeMode. Update the identity provider with the new cleartext right away,
+	// as SCIM provisioning fails until it does.
+	//
+	// The tenantID parameter is required. The expireTime of the new key is not carried over from the old
+	// keys: 0 means the new key never expires. The permittedIPs parameter controls the new key's IPs:
+	//   - nil keeps the IPs of the key being replaced.
+	//   - an empty, non-nil slice gives the new key no IPs of its own.
+	//   - any other slice replaces them.
+	Rotate(ctx context.Context, tenantID, ssoID, name, description string, expireTime int64, revokeMode descope.SCIMKeyRevokeMode, permittedIPs []string) (*descope.SCIMKeyCreateResponse, error)
+
+	// Update the expiry and permitted IPs of a tenant's SCIM access key. A key that only expired works again
+	// once its expiry is in the future. A deactivated key stays deactivated until it is activated.
+	//
+	// The tenantID and keyID parameters are required. The expireTime parameter controls the expiry:
+	//   - nil keeps the current expiry.
+	//   - a pointer to 0 makes the key never expire.
+	//   - any other value must be in the future.
+	// The permittedIPs parameter controls the key's IPs:
+	//   - nil keeps the current IPs.
+	//   - an empty, non-nil slice removes the key's own IPs.
+	//   - any other slice replaces them.
+	Update(ctx context.Context, tenantID, ssoID, keyID string, expireTime *int64, permittedIPs []string) (*descope.AccessKeyResponse, error)
+
+	// Revoke every SCIM access key of a tenant for an SSO configuration, and return the IDs of the revoked keys.
+	// This disables SCIM provisioning for the tenant until a new key is created and configured in the
+	// identity provider. Use descope.SCIMKeyRevokeModeDeactivate to suspend the keys reversibly.
+	//
+	// The tenantID parameter is required.
+	Revoke(ctx context.Context, tenantID, ssoID string, revokeMode descope.SCIMKeyRevokeMode) ([]string, error)
+
+	// Activate deactivated SCIM access keys of a tenant, and return the IDs of the activated keys.
+	// Deleted keys cannot be restored.
+	//
+	// The tenantID parameter is required. The keyIDs parameter is required and must name the keys
+	// explicitly, using the IDs returned by Load. Up to 100 keys can be activated in one call.
+	Activate(ctx context.Context, tenantID, ssoID string, keyIDs []string) ([]string, error)
+
+	// Load the SCIM access keys of a tenant. The cleartext of a key is never returned.
+	//
+	// The tenantID parameter is required. An empty ssoID returns the keys of every SSO configuration.
+	Load(ctx context.Context, tenantID, ssoID string) ([]*descope.SCIMKeyResponse, error)
+}
+
 // Provides functions for configuring SSO for a project.
 type SSO interface {
 	// Load tenant SSO setting.
@@ -1675,6 +1735,9 @@ type Management interface {
 
 	// Provides functions for managing access keys in a project.
 	AccessKey() AccessKey
+
+	// Provides functions for managing the SCIM access keys of tenants.
+	SCIMKey() SCIMKey
 
 	// Provides functions for configuring SSO for a project.
 	SSO() SSO

@@ -952,6 +952,32 @@ type AccessKeyResource struct {
 	Remove bool `json:"-"`
 }
 
+// SCIMKeyRevokeMode is how SCIM keys are taken out of service when they are revoked or rotated.
+type SCIMKeyRevokeMode int
+
+const (
+	// SCIMKeyRevokeModeDelete deletes the keys permanently.
+	SCIMKeyRevokeModeDelete SCIMKeyRevokeMode = 0
+	// SCIMKeyRevokeModeDeactivate disables the keys reversibly, so they can be restored with SCIMKey().Activate.
+	SCIMKeyRevokeModeDeactivate SCIMKeyRevokeMode = 1
+)
+
+// SCIMKeyCreateResponse is returned when a SCIM access key is created or rotated.
+type SCIMKeyCreateResponse struct {
+	// The bearer token to configure in the identity provider. It is returned only once.
+	Cleartext string             `json:"cleartext,omitempty"`
+	Key       *AccessKeyResponse `json:"key,omitempty"`
+	// The SCIM base URL to configure in the identity provider alongside the bearer token.
+	SCIMURL       string   `json:"scimUrl,omitempty"`
+	RevokedKeyIDs []string `json:"revokedKeyIds,omitempty"`
+}
+
+type SCIMKeyResponse struct {
+	Key *AccessKeyResponse `json:"key,omitempty"`
+	// The SSO configuration the key provisions into.
+	SSOID string `json:"ssoId,omitempty"`
+}
+
 // Represents a tenant association for a User or an Access Key. The tenant ID is required
 // to denote which tenant the user / access key belongs to. Roles is an optional list of
 // roles for the user / access key in this specific tenant.
