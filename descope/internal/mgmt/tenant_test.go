@@ -618,10 +618,8 @@ func requireStrictSentOnlyWhenSet(t *testing.T, writes map[string]func(m *manage
 
 func TestTenantGetDomainVerificationRecordSuccess(t *testing.T) {
 	response := map[string]any{
-		"domain":       "example.com",
-		"txtValues":    []string{"descope-verification=abc", "descope-verification=def"},
-		"verified":     true,
-		"verifiedTime": 1700000000,
+		"domain":    "example.com",
+		"txtValues": []string{"descope-verification=abc", "descope-verification=def"},
 	}
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
@@ -636,21 +634,6 @@ func TestTenantGetDomainVerificationRecordSuccess(t *testing.T) {
 	require.NotNil(t, res)
 	assert.Equal(t, "example.com", res.Domain)
 	assert.Equal(t, []string{"descope-verification=abc", "descope-verification=def"}, res.TXTValues)
-	assert.True(t, res.Verified)
-	assert.Equal(t, int64(1700000000), res.VerifiedTime)
-}
-
-func TestTenantGetDomainVerificationRecordNotVerified(t *testing.T) {
-	response := map[string]any{
-		"domain":    "example.com",
-		"txtValues": []string{"descope-verification=abc"},
-	}
-	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
-	res, err := mgmt.Tenant().GetDomainVerificationRecord(context.Background(), "tenant", "example.com")
-	require.NoError(t, err)
-	require.NotNil(t, res)
-	assert.False(t, res.Verified)
-	assert.Zero(t, res.VerifiedTime)
 }
 
 func TestTenantGetDomainVerificationRecordInvalidArgs(t *testing.T) {
@@ -679,9 +662,8 @@ func TestTenantGetDomainVerificationRecordBadResponse(t *testing.T) {
 
 func TestTenantVerifyDomainSuccess(t *testing.T) {
 	response := map[string]any{
-		"domain":       "example.com",
-		"verified":     true,
-		"verifiedTime": 1700000000,
+		"domain":   "example.com",
+		"verified": true,
 	}
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
@@ -696,7 +678,6 @@ func TestTenantVerifyDomainSuccess(t *testing.T) {
 	require.NotNil(t, res)
 	assert.Equal(t, "example.com", res.Domain)
 	assert.True(t, res.Verified)
-	assert.Equal(t, int64(1700000000), res.VerifiedTime)
 }
 
 func TestTenantVerifyDomainInvalidArgs(t *testing.T) {

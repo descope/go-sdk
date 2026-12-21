@@ -1029,15 +1029,17 @@ err := descopeClient.Management.Tenant().RevokeSSOConfigurationLink(context.Back
 // Prove the tenant owns a domain: get the DNS TXT record values for the domain,
 // publish any one of them as a TXT record on the domain, then verify it.
 record, err := descopeClient.Management.Tenant().GetDomainVerificationRecord(context.Background(), "My Tenant", "example.com")
-if err == nil && !record.Verified {
+if err == nil {
     fmt.Println("Publish one of these TXT records on example.com:", record.TXTValues)
 }
 
-// Verify the domain once the TXT record is published (DNS changes can take a few minutes to propagate).
-// Returns an error when the TXT record is not found.
+// Check the TXT record is published (DNS changes can take a few minutes to propagate).
+// Returns an error when the TXT record is not found. Nothing is saved: when the project requires
+// verified SSO domains, the record is checked again when the domain is added to the tenant,
+// so keep it published until then.
 verification, err := descopeClient.Management.Tenant().VerifyDomain(context.Background(), "My Tenant", "example.com")
 if err == nil {
-    fmt.Println("Verified at:", time.Unix(verification.VerifiedTime, 0))
+    fmt.Println("Verified:", verification.Verified)
 }
 ```
 

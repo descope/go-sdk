@@ -378,20 +378,14 @@ type TenantDomainVerificationRecord struct {
 	Domain string `json:"domain,omitempty"`
 	// The values the TXT record can hold: publishing any one of them verifies the domain
 	TXTValues []string `json:"txtValues,omitempty"`
-	// Whether the tenant already verified the domain
-	Verified bool `json:"verified,omitempty"`
-	// When the tenant last verified the domain, in seconds since the epoch, or 0 when it is not verified
-	VerifiedTime int64 `json:"verifiedTime,omitempty"`
 }
 
 // TenantDomainVerification is the result of verifying a tenant domain
 type TenantDomainVerification struct {
-	// The verified domain
+	// The checked domain
 	Domain string `json:"domain,omitempty"`
-	// Whether the domain is verified for the tenant
+	// Whether the domain's DNS TXT record proves the tenant owns it
 	Verified bool `json:"verified,omitempty"`
-	// When the domain was verified, in seconds since the epoch
-	VerifiedTime int64 `json:"verifiedTime,omitempty"`
 }
 
 type RecalculateSSOMappingsRequest struct {
