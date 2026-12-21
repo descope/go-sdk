@@ -131,24 +131,25 @@ These sections show how to use the SDK to perform API management functions. Befo
 1. [Manage Tenants](#manage-tenants)
 2. [Manage Users](#manage-users)
 3. [Manage Access Keys](#manage-access-keys)
-4. [Manage SSO Setting](#manage-sso-setting)
-5. [Manage Permissions](#manage-permissions)
-6. [Manage Roles](#manage-roles)
-7. [Query SSO Groups](#query-sso-groups)
-8. [Manage Flows](#manage-flows)
-9. [Manage JWTs](#manage-jwts)
-10. [Impersonate](#impersonate)
-11. [Audit](#audit)
-12. [Embedded Links](#embedded-links)
-13. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
-14. [Manage Project](#manage-project)
-15. [Manage SSO Applications](#manage-sso-applications)
-16. [Manage Lists](#manage-lists)
-17. [Manage Management Keys](#manage-management-keys)
-18. [Manage Descopers](#manage-descopers)
-19. [Manage Engines](#manage-engines)
-20. [Manage JWT Templates](#manage-jwt-templates)
-21. [Manage Families](#manage-families)
+4. [Manage SCIM Keys](#manage-scim-keys)
+5. [Manage SSO Setting](#manage-sso-setting)
+6. [Manage Permissions](#manage-permissions)
+7. [Manage Roles](#manage-roles)
+8. [Query SSO Groups](#query-sso-groups)
+9. [Manage Flows](#manage-flows)
+10. [Manage JWTs](#manage-jwts)
+11. [Impersonate](#impersonate)
+12. [Audit](#audit)
+13. [Embedded Links](#embedded-links)
+14. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
+15. [Manage Project](#manage-project)
+16. [Manage SSO Applications](#manage-sso-applications)
+17. [Manage Lists](#manage-lists)
+18. [Manage Management Keys](#manage-management-keys)
+19. [Manage Descopers](#manage-descopers)
+20. [Manage Engines](#manage-engines)
+21. [Manage JWT Templates](#manage-jwt-templates)
+22. [Manage Families](#manage-families)
 
 If you wish to run any of our code samples and play with them, check out our [Code Examples](#code-examples) section.
 
@@ -1340,6 +1341,38 @@ ok, token, err := descopeClient.Auth.ExchangeAccessKey(context.Background(), "ac
 ok, token, err = descopeClient.Auth.ExchangeAccessKey(context.Background(), "accessKey", &descope.AccessKeyLoginOptions{
 	Resource: "https://api.example.com",
 })
+```
+
+### Manage SCIM Keys
+
+You can create and manage the SCIM access keys of a tenant. A SCIM key is the bearer token an identity provider uses to provision users into the tenant. An empty `ssoID` targets the tenant's default SSO configuration.
+
+```go
+// Create a SCIM key. Configure res.Cleartext as the bearer token and res.SCIMURL as the SCIM base URL
+// in the identity provider. The cleartext is returned only once, so save it in a secure manner.
+// An expireTime of 0 means the key never expires.
+res, err := descopeClient.Management.SCIMKey().Create(context.Background(), "tenant-id", "sso-id", "scim-key", "", 0, []string{"1.2.3.4"})
+
+// Rotate the tenant's SCIM keys: create a new key and revoke the old ones, here by deactivating them.
+// A nil permittedIPs keeps the old key's IPs, an empty slice clears them, and any other slice replaces them.
+// The expiry is not carried over: 0 means the new key never expires.
+res, err := descopeClient.Management.SCIMKey().Rotate(context.Background(), "tenant-id", "sso-id", "", "", 0, descope.SCIMKeyRevokeModeDeactivate, nil)
+
+// Update a key's expiry and permitted IPs. A nil value keeps the current one.
+// An expireTime of 0 makes the key never expire, and an empty permittedIPs slice clears its IPs.
+expireTime := time.Now().AddDate(1, 0, 0).Unix()
+key, err := descopeClient.Management.SCIMKey().Update(context.Background(), "tenant-id", "sso-id", "key-id", &expireTime, []string{})
+
+// Load the tenant's SCIM keys. An empty ssoID returns the keys of every SSO configuration.
+keys, err := descopeClient.Management.SCIMKey().Load(context.Background(), "tenant-id", "")
+
+// Revoke all the SCIM keys of an SSO configuration. This stops SCIM provisioning for it.
+// descope.SCIMKeyRevokeModeDelete deletes the keys permanently, while
+// descope.SCIMKeyRevokeModeDeactivate keeps them so they can be activated again.
+revokedKeyIDs, err := descopeClient.Management.SCIMKey().Revoke(context.Background(), "tenant-id", "sso-id", descope.SCIMKeyRevokeModeDeactivate)
+
+// Activate deactivated SCIM keys, naming them explicitly.
+activatedKeyIDs, err := descopeClient.Management.SCIMKey().Activate(context.Background(), "tenant-id", "sso-id", []string{"key-id"})
 ```
 
 ### Manage SSO Setting

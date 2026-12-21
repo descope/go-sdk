@@ -14,6 +14,7 @@ type MockManagement struct {
 	*MockPasswordManagement
 	*MockUser
 	*MockAccessKey
+	*MockSCIMKey
 	*MockTenant
 	*MockSSOApplication
 	*MockPermission
@@ -50,6 +51,10 @@ func (m *MockManagement) User() sdk.User {
 
 func (m *MockManagement) AccessKey() sdk.AccessKey {
 	return m.MockAccessKey
+}
+
+func (m *MockManagement) SCIMKey() sdk.SCIMKey {
+	return m.MockSCIMKey
 }
 
 func (m *MockManagement) Tenant() sdk.Tenant {
@@ -1329,6 +1334,76 @@ func (m *MockAccessKey) Rotate(_ context.Context, id string) (string, *descope.A
 		cleartext, key = m.RotateResponseFn()
 	}
 	return cleartext, key, m.RotateError
+}
+
+// Mock SCIM Key
+
+type MockSCIMKey struct {
+	CreateAssert   func(tenantID, ssoID, name, description string, expireTime int64, permittedIPs []string)
+	CreateResponse *descope.SCIMKeyCreateResponse
+	CreateError    error
+
+	RotateAssert   func(tenantID, ssoID, name, description string, expireTime int64, revokeMode descope.SCIMKeyRevokeMode, permittedIPs []string)
+	RotateResponse *descope.SCIMKeyCreateResponse
+	RotateError    error
+
+	UpdateAssert   func(tenantID, ssoID, keyID string, expireTime *int64, permittedIPs []string)
+	UpdateResponse *descope.AccessKeyResponse
+	UpdateError    error
+
+	RevokeAssert   func(tenantID, ssoID string, revokeMode descope.SCIMKeyRevokeMode)
+	RevokeResponse []string
+	RevokeError    error
+
+	ActivateAssert   func(tenantID, ssoID string, keyIDs []string)
+	ActivateResponse []string
+	ActivateError    error
+
+	LoadAssert   func(tenantID, ssoID string)
+	LoadResponse []*descope.SCIMKeyResponse
+	LoadError    error
+}
+
+func (m *MockSCIMKey) Create(_ context.Context, tenantID, ssoID, name, description string, expireTime int64, permittedIPs []string) (*descope.SCIMKeyCreateResponse, error) {
+	if m.CreateAssert != nil {
+		m.CreateAssert(tenantID, ssoID, name, description, expireTime, permittedIPs)
+	}
+	return m.CreateResponse, m.CreateError
+}
+
+func (m *MockSCIMKey) Rotate(_ context.Context, tenantID, ssoID, name, description string, expireTime int64, revokeMode descope.SCIMKeyRevokeMode, permittedIPs []string) (*descope.SCIMKeyCreateResponse, error) {
+	if m.RotateAssert != nil {
+		m.RotateAssert(tenantID, ssoID, name, description, expireTime, revokeMode, permittedIPs)
+	}
+	return m.RotateResponse, m.RotateError
+}
+
+func (m *MockSCIMKey) Update(_ context.Context, tenantID, ssoID, keyID string, expireTime *int64, permittedIPs []string) (*descope.AccessKeyResponse, error) {
+	if m.UpdateAssert != nil {
+		m.UpdateAssert(tenantID, ssoID, keyID, expireTime, permittedIPs)
+	}
+	return m.UpdateResponse, m.UpdateError
+}
+
+func (m *MockSCIMKey) Revoke(_ context.Context, tenantID, ssoID string, revokeMode descope.SCIMKeyRevokeMode) ([]string, error) {
+	if m.RevokeAssert != nil {
+		m.RevokeAssert(tenantID, ssoID, revokeMode)
+	}
+	return m.RevokeResponse, m.RevokeError
+}
+
+func (m *MockSCIMKey) Activate(_ context.Context, tenantID, ssoID string, keyIDs []string) ([]string, error) {
+	if m.ActivateAssert != nil {
+		m.ActivateAssert(tenantID, ssoID, keyIDs)
+	}
+	return m.ActivateResponse, m.ActivateError
+}
+
+func (m *MockSCIMKey) Load(_ context.Context, tenantID, ssoID string) ([]*descope.SCIMKeyResponse, error) {
+	if m.LoadAssert != nil {
+		m.LoadAssert(tenantID, ssoID)
+	}
+	return m.LoadResponse, m.LoadError
 }
 
 // Mock Tenant
