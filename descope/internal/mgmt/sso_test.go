@@ -1519,6 +1519,31 @@ func TestSSOConfigureSAMLSettingsWithSSOIDSuccess(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSSOConfigureIgnoreDomainVerification(t *testing.T) {
+	for _, ignore := range []bool{true, false} {
+		assertBody := func(r *http.Request) {
+			req := map[string]any{}
+			require.NoError(t, helpers.ReadBody(r, &req))
+			if ignore {
+				require.Equal(t, true, req["ignoreDomainVerification"])
+			} else {
+				require.NotContains(t, req, "ignoreDomainVerification")
+			}
+			settings, ok := req["settings"].(map[string]any)
+			require.True(t, ok)
+			require.NotContains(t, settings, "ignoreDomainVerification")
+			require.NotContains(t, settings, "IgnoreDomainVerification")
+		}
+		mgmt := newTestMgmt(nil, helpers.DoOk(assertBody))
+		err := mgmt.SSO().ConfigureSAMLSettings(context.Background(), "tenant", &descope.SSOSAMLSettings{IdpURL: "url", IdpCert: "cert", IdpEntityID: "entity", IgnoreDomainVerification: ignore}, "", []string{"example.com"}, "")
+		require.NoError(t, err)
+		err = mgmt.SSO().ConfigureSAMLSettingsByMetadata(context.Background(), "tenant", &descope.SSOSAMLSettingsByMetadata{IdpMetadataURL: "url", IgnoreDomainVerification: ignore}, "", []string{"example.com"}, "")
+		require.NoError(t, err)
+		err = mgmt.SSO().ConfigureOIDCSettings(context.Background(), "tenant", &descope.SSOOIDCSettings{Name: "oidc", IgnoreDomainVerification: ignore}, []string{"example.com"}, "")
+		require.NoError(t, err)
+	}
+}
+
 func TestSSOConfigureSAMLSettingsError(t *testing.T) {
 	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
 	err := mgmt.SSO().ConfigureSAMLSettings(context.Background(), "", nil, "", []string{}, "")

@@ -100,6 +100,9 @@ func (s *sso) ConfigureSAMLSettings(ctx context.Context, tenantID string, settin
 	if len(ssoID) > 0 {
 		req["ssoId"] = ssoID
 	}
+	if settings.IgnoreDomainVerification {
+		req["ignoreDomainVerification"] = true
+	}
 	if len(fgaMappings) > 0 {
 		req["settings"].(map[string]any)["fgaMappings"] = fgaMappings
 	}
@@ -173,6 +176,9 @@ func (s *sso) ConfigureSAMLSettingsByMetadata(ctx context.Context, tenantID stri
 	}
 	if len(ssoID) > 0 {
 		req["ssoId"] = ssoID
+	}
+	if settings.IgnoreDomainVerification {
+		req["ignoreDomainVerification"] = true
 	}
 	if len(fgaMappings) > 0 {
 		req["settings"].(map[string]any)["fgaMappings"] = fgaMappings
@@ -276,6 +282,9 @@ func (s *sso) ConfigureOIDCSettings(ctx context.Context, tenantID string, settin
 	}
 	if len(ssoID) > 0 {
 		req["ssoId"] = ssoID
+	}
+	if settings.IgnoreDomainVerification {
+		req["ignoreDomainVerification"] = true
 	}
 
 	_, err := s.client.DoPostRequest(ctx, api.Routes.ManagementSSOOIDCSettings(), req, nil, "")

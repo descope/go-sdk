@@ -158,6 +158,9 @@ func (t *tenant) ConfigureSettings(ctx context.Context, tenantID string, setting
 	if settings.SSOSetupSuiteSettings != nil {
 		req["ssoSetupSuiteSettings"] = settings.SSOSetupSuiteSettings
 	}
+	if settings.IgnoreDomainVerification {
+		req["ignoreDomainVerification"] = true
+	}
 	_, err := t.client.DoPostRequest(ctx, api.Routes.ManagementTenantSettings(), req, nil, "")
 	return err
 }

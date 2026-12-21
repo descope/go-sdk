@@ -378,8 +378,20 @@ func TestTenantConfigureSettingsSuccess(t *testing.T) {
 		require.Equal(t, true, req["JITDisabled"])
 		require.EqualValues(t, []any{"test"}, req["selfProvisioningDomains"])
 		require.NotContains(t, req, "ssoSetupSuiteSettings")
+		require.NotContains(t, req, "ignoreDomainVerification")
 	}))
 	err := mgmt.Tenant().ConfigureSettings(context.Background(), "tenant", &descope.TenantSettings{EnableInactivity: true, SessionSettingsEnabled: true, SessionTokenExpiration: 19, SelfProvisioningDomains: []string{"test"}, JITDisabled: true})
+	require.NoError(t, err)
+}
+
+func TestTenantConfigureSettingsIgnoreDomainVerification(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, true, req["ignoreDomainVerification"])
+		require.EqualValues(t, []any{"example.com"}, req["domains"])
+	}))
+	err := mgmt.Tenant().ConfigureSettings(context.Background(), "tenant", &descope.TenantSettings{Domains: []string{"example.com"}, IgnoreDomainVerification: true})
 	require.NoError(t, err)
 }
 

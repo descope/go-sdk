@@ -1041,6 +1041,11 @@ verification, err := descopeClient.Management.Tenant().VerifyDomain(context.Back
 if err == nil {
     fmt.Println("Verified:", verification.Verified)
 }
+
+// To skip the TXT record check for the domains a request adds, set IgnoreDomainVerification
+// on the settings passed to Tenant().ConfigureSettings, SSO().ConfigureSAMLSettings,
+// SSO().ConfigureSAMLSettingsByMetadata or SSO().ConfigureOIDCSettings.
+err = descopeClient.Management.Tenant().ConfigureSettings(context.Background(), "My Tenant", &descope.TenantSettings{Domains: []string{"example.com"}, IgnoreDomainVerification: true})
 ```
 
 ### Manage Users
