@@ -1045,7 +1045,14 @@ if err == nil {
 // To skip the TXT record check for the domains a request adds, set IgnoreDomainVerification
 // on the settings passed to Tenant().ConfigureSettings, SSO().ConfigureSAMLSettings,
 // SSO().ConfigureSAMLSettingsByMetadata or SSO().ConfigureOIDCSettings.
-err = descopeClient.Management.Tenant().ConfigureSettings(context.Background(), "My Tenant", &descope.TenantSettings{Domains: []string{"example.com"}, IgnoreDomainVerification: true})
+// Only a project-wide management key may set it: tenant-scoped keys get an error.
+// ConfigureSettings replaces every tenant setting, so start from the current ones.
+settings, err := descopeClient.Management.Tenant().GetSettings(context.Background(), "My Tenant")
+if err == nil {
+    settings.Domains = append(settings.Domains, "example.com")
+    settings.IgnoreDomainVerification = true
+    err = descopeClient.Management.Tenant().ConfigureSettings(context.Background(), "My Tenant", settings)
+}
 ```
 
 ### Manage Users
