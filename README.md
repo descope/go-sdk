@@ -1025,6 +1025,34 @@ link, err := descopeClient.Management.Tenant().GenerateSSOConfigurationLink(cont
 // Revoke tenant admin self service link for SSO Suite
 // sso id can be provided for a specific sso configuration
 err := descopeClient.Management.Tenant().RevokeSSOConfigurationLink(context.Background(), "My Tenant", "")
+
+// Prove the tenant owns a domain: get the DNS TXT record values for the domain,
+// publish any one of them as a TXT record on the domain, then verify it.
+record, err := descopeClient.Management.Tenant().GetDomainVerificationRecord(context.Background(), "My Tenant", "example.com")
+if err == nil {
+    fmt.Println("Publish one of these TXT records on example.com:", record.TXTValues)
+}
+
+// Check the TXT record is published (DNS changes can take a few minutes to propagate).
+// Returns an error when the TXT record is not found. Nothing is saved: when the project requires
+// verified SSO domains, the record is checked again when the domain is added to the tenant,
+// so keep it published until then.
+verification, err := descopeClient.Management.Tenant().VerifyDomain(context.Background(), "My Tenant", "example.com")
+if err == nil {
+    fmt.Println("Verified:", verification.Verified)
+}
+
+// To skip the TXT record check for the domains a request adds, set IgnoreDomainVerification
+// on the settings passed to Tenant().ConfigureSettings, SSO().ConfigureSAMLSettings,
+// SSO().ConfigureSAMLSettingsByMetadata or SSO().ConfigureOIDCSettings.
+// Only a project-wide management key may set it: tenant-scoped keys get an error.
+// ConfigureSettings replaces every tenant setting, so start from the current ones.
+settings, err := descopeClient.Management.Tenant().GetSettings(context.Background(), "My Tenant")
+if err == nil {
+    settings.Domains = append(settings.Domains, "example.com")
+    settings.IgnoreDomainVerification = true
+    err = descopeClient.Management.Tenant().ConfigureSettings(context.Background(), "My Tenant", settings)
+}
 ```
 
 ### Manage Users

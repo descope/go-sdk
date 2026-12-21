@@ -226,6 +226,11 @@ type SSOSAMLSettings struct {
 	// NOTICE - the following fields should be overridden only in case of SSO migration, otherwise, do not modify these fields
 	SpACSUrl   string `json:"spACSUrl,omitempty"`
 	SpEntityID string `json:"spEntityId,omitempty"`
+
+	// IgnoreDomainVerification skips the DNS TXT record check for the SSO domains this request adds, even
+	// when the project requires verified SSO domains. It is sent only when true and is not part of the
+	// stored settings.
+	IgnoreDomainVerification bool `json:"-"`
 }
 
 type SSOSAMLSettingsByMetadata struct {
@@ -284,6 +289,11 @@ type SSOSAMLSettingsByMetadata struct {
 	// NOTICE - the following fields should be overridden only in case of SSO migration, otherwise, do not modify these fields
 	SpACSUrl   string `json:"spACSUrl,omitempty"`
 	SpEntityID string `json:"spEntityId,omitempty"`
+
+	// IgnoreDomainVerification skips the DNS TXT record check for the SSO domains this request adds, even
+	// when the project requires verified SSO domains. It is sent only when true and is not part of the
+	// stored settings.
+	IgnoreDomainVerification bool `json:"-"`
 }
 
 type OIDCAttributeMapping struct {
@@ -347,6 +357,11 @@ type SSOOIDCSettings struct {
 	// stored value, false turns JIT back on. Write-only like AuthenticationOnly: read it back from
 	// SSOTenantSettingsResponse.JITDisabled.
 	JITDisabled *bool `json:"jitDisabled,omitempty"`
+
+	// IgnoreDomainVerification skips the DNS TXT record check for the SSO domains this request adds, even
+	// when the project requires verified SSO domains. It is sent only when true and is not part of the
+	// stored settings.
+	IgnoreDomainVerification bool `json:"-"`
 }
 
 type SSOTenantSettingsResponse struct {
@@ -370,6 +385,22 @@ type SSOTenantAllSettingsResponse struct {
 
 type GenerateSSOConfigurationLinkResponse struct {
 	AdminSSOConfigurationLink string `json:"adminSSOConfigurationLink,omitempty"`
+}
+
+// TenantDomainVerificationRecord is the DNS TXT record that proves a tenant owns a domain
+type TenantDomainVerificationRecord struct {
+	// The domain to publish the TXT record on
+	Domain string `json:"domain,omitempty"`
+	// The values the TXT record can hold: publishing any one of them verifies the domain
+	TXTValues []string `json:"txtValues,omitempty"`
+}
+
+// TenantDomainVerification is the result of verifying a tenant domain
+type TenantDomainVerification struct {
+	// The checked domain
+	Domain string `json:"domain,omitempty"`
+	// Whether the domain's DNS TXT record proves the tenant owns it
+	Verified bool `json:"verified,omitempty"`
 }
 
 type RecalculateSSOMappingsRequest struct {
@@ -1189,6 +1220,10 @@ type TenantSettings struct {
 	// Tenant level SSO Setup Suite settings, inherited by every SSO configuration link of the tenant.
 	// Left untouched by ConfigureSettings when nil
 	SSOSetupSuiteSettings *SSOSetupSuiteSettings `json:"ssoSetupSuiteSettings,omitempty"`
+	// IgnoreDomainVerification skips the DNS TXT record check for the domains this request adds, even
+	// when the project requires verified SSO domains. It is sent only when true and is not part of the
+	// stored settings.
+	IgnoreDomainVerification bool `json:"-"`
 }
 
 type SSOSetupSuiteSettings struct {

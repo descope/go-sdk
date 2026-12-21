@@ -103,6 +103,8 @@ var (
 			tenantUpdateDefaultRoles:              "mgmt/tenant/updateDefaultRoles",
 			tenantGenerateSSOConfigurationLink:    "mgmt/tenant/adminlinks/sso/generate",
 			tenantRevokeSSOConfigurationLink:      "mgmt/tenant/adminlinks/sso/revoke",
+			tenantDomainVerificationRecord:        "mgmt/tenant/domain/verification/record",
+			tenantVerifyDomain:                    "mgmt/tenant/domain/verify",
 			ssoApplicationOIDCCreate:              "mgmt/sso/idp/app/oidc/create",
 			ssoApplicationSAMLCreate:              "mgmt/sso/idp/app/saml/create",
 			ssoApplicationWSFedCreate:             "mgmt/sso/idp/app/wsfed/create",
@@ -477,6 +479,8 @@ type mgmtEndpoints struct {
 
 	tenantGenerateSSOConfigurationLink string
 	tenantRevokeSSOConfigurationLink   string
+	tenantDomainVerificationRecord     string
+	tenantVerifyDomain                 string
 
 	ssoApplicationOIDCCreate   string
 	ssoApplicationSAMLCreate   string
@@ -1065,6 +1069,14 @@ func (e *endpoints) ManagementTenantGenerateSSOConfigurationLink() string {
 
 func (e *endpoints) ManagementTenantRevokeSSOConfigurationLink() string {
 	return path.Join(e.version, e.mgmt.tenantRevokeSSOConfigurationLink)
+}
+
+func (e *endpoints) ManagementTenantDomainVerificationRecord() string {
+	return path.Join(e.version, e.mgmt.tenantDomainVerificationRecord)
+}
+
+func (e *endpoints) ManagementTenantVerifyDomain() string {
+	return path.Join(e.version, e.mgmt.tenantVerifyDomain)
 }
 
 func (e *endpoints) ManagementSSOApplicationOIDCCreate() string {
