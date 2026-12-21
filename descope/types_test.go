@@ -1,6 +1,7 @@
 package descope
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -168,4 +169,18 @@ func TestIsPermitted(t *testing.T) {
 	assert.True(t, p)
 	p = dt.IsPermitted("d")
 	assert.False(t, p)
+}
+
+func TestAssociatedTenantStatusOmittedWhenEmpty(t *testing.T) {
+	b, err := json.Marshal(&AssociatedTenant{TenantID: "T1", Roles: []string{"admin"}})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"tenantId":"T1","tenantName":"","roleNames":["admin"]}`, string(b))
+
+	b, err = json.Marshal(&UserResponseAssociatedTenant{AssociatedTenant: AssociatedTenant{TenantID: "T1"}})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "status")
+
+	b, err = json.Marshal(&UserResponseAssociatedTenant{AssociatedTenant: AssociatedTenant{TenantID: "T1"}, Status: "disabled"})
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"status":"disabled"`)
 }

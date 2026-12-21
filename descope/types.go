@@ -990,6 +990,8 @@ type AssociatedTenant struct {
 type UserResponseAssociatedTenant struct {
 	AssociatedTenant `json:",inline"`
 	Permissions      []string `json:"permissions,omitempty"`
+	// The user's status in this tenant: "disabled" when the user is disabled in it, empty otherwise
+	Status string `json:"status,omitempty"`
 }
 
 // Represents a family association for a user. The family ID is required to denote which family
