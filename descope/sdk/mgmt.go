@@ -85,6 +85,20 @@ type Tenant interface {
 
 	// Update project roles used as tenant default roles.
 	UpdateDefaultRoles(ctx context.Context, tenantID string, defaultRoles []string) error
+
+	// Get the DNS TXT record that proves the tenant owns the given domain.
+	//
+	// Publish any one of the returned TXT values as a TXT record on the domain, then call VerifyDomain.
+	// The response also reports whether the tenant already verified the domain.
+	// When the project's ssoSuiteForceDomainVerification SSO setting is on, a domain may need to be verified
+	// before it can be newly added to the tenant's SSO domains or self provisioning domains.
+	GetDomainVerificationRecord(ctx context.Context, tenantID string, domain string) (*descope.TenantDomainVerificationRecord, error)
+
+	// Verify that the tenant owns the given domain by looking up the domain's DNS TXT record.
+	//
+	// Get the record to publish with GetDomainVerificationRecord. A verified domain stays verified.
+	// Returns an error when the TXT record is not found; DNS changes can take a few minutes to propagate.
+	VerifyDomain(ctx context.Context, tenantID string, domain string) (*descope.TenantDomainVerification, error)
 }
 
 // Provides functions for managing SSO applications in a project.

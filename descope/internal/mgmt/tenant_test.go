@@ -615,3 +615,110 @@ func requireStrictSentOnlyWhenSet(t *testing.T, writes map[string]func(m *manage
 		}
 	}
 }
+
+func TestTenantGetDomainVerificationRecordSuccess(t *testing.T) {
+	response := map[string]any{
+		"domain":       "example.com",
+		"txtValues":    []string{"descope-verification=abc", "descope-verification=def"},
+		"verified":     true,
+		"verifiedTime": 1700000000,
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.Equal(t, "/v1/mgmt/tenant/domain/verification/record", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "tenant", req["tenantId"])
+		require.Equal(t, "example.com", req["domain"])
+	}, response))
+	res, err := mgmt.Tenant().GetDomainVerificationRecord(context.Background(), "tenant", "example.com")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "example.com", res.Domain)
+	assert.Equal(t, []string{"descope-verification=abc", "descope-verification=def"}, res.TXTValues)
+	assert.True(t, res.Verified)
+	assert.Equal(t, int64(1700000000), res.VerifiedTime)
+}
+
+func TestTenantGetDomainVerificationRecordNotVerified(t *testing.T) {
+	response := map[string]any{
+		"domain":    "example.com",
+		"txtValues": []string{"descope-verification=abc"},
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
+	res, err := mgmt.Tenant().GetDomainVerificationRecord(context.Background(), "tenant", "example.com")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.False(t, res.Verified)
+	assert.Zero(t, res.VerifiedTime)
+}
+
+func TestTenantGetDomainVerificationRecordInvalidArgs(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	res, err := mgmt.Tenant().GetDomainVerificationRecord(context.Background(), "", "example.com")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	assert.Nil(t, res)
+	res, err = mgmt.Tenant().GetDomainVerificationRecord(context.Background(), "tenant", "")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	assert.Nil(t, res)
+}
+
+func TestTenantGetDomainVerificationRecordError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.Tenant().GetDomainVerificationRecord(context.Background(), "tenant", "example.com")
+	require.Error(t, err)
+	assert.Nil(t, res)
+}
+
+func TestTenantGetDomainVerificationRecordBadResponse(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not an object"))
+	res, err := mgmt.Tenant().GetDomainVerificationRecord(context.Background(), "tenant", "example.com")
+	require.Error(t, err)
+	assert.Nil(t, res)
+}
+
+func TestTenantVerifyDomainSuccess(t *testing.T) {
+	response := map[string]any{
+		"domain":       "example.com",
+		"verified":     true,
+		"verifiedTime": 1700000000,
+	}
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.Equal(t, "/v1/mgmt/tenant/domain/verify", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "tenant", req["tenantId"])
+		require.Equal(t, "example.com", req["domain"])
+	}, response))
+	res, err := mgmt.Tenant().VerifyDomain(context.Background(), "tenant", "example.com")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "example.com", res.Domain)
+	assert.True(t, res.Verified)
+	assert.Equal(t, int64(1700000000), res.VerifiedTime)
+}
+
+func TestTenantVerifyDomainInvalidArgs(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOk(nil))
+	res, err := mgmt.Tenant().VerifyDomain(context.Background(), "", "example.com")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	assert.Nil(t, res)
+	res, err = mgmt.Tenant().VerifyDomain(context.Background(), "tenant", "")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	assert.Nil(t, res)
+}
+
+func TestTenantVerifyDomainError(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	res, err := mgmt.Tenant().VerifyDomain(context.Background(), "tenant", "example.com")
+	require.Error(t, err)
+	assert.Nil(t, res)
+}
+
+func TestTenantVerifyDomainBadResponse(t *testing.T) {
+	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(nil, "not an object"))
+	res, err := mgmt.Tenant().VerifyDomain(context.Background(), "tenant", "example.com")
+	require.Error(t, err)
+	assert.Nil(t, res)
+}

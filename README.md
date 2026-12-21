@@ -1025,6 +1025,20 @@ link, err := descopeClient.Management.Tenant().GenerateSSOConfigurationLink(cont
 // Revoke tenant admin self service link for SSO Suite
 // sso id can be provided for a specific sso configuration
 err := descopeClient.Management.Tenant().RevokeSSOConfigurationLink(context.Background(), "My Tenant", "")
+
+// Prove the tenant owns a domain: get the DNS TXT record values for the domain,
+// publish any one of them as a TXT record on the domain, then verify it.
+record, err := descopeClient.Management.Tenant().GetDomainVerificationRecord(context.Background(), "My Tenant", "example.com")
+if err == nil && !record.Verified {
+    fmt.Println("Publish one of these TXT records on example.com:", record.TXTValues)
+}
+
+// Verify the domain once the TXT record is published (DNS changes can take a few minutes to propagate).
+// Returns an error when the TXT record is not found.
+verification, err := descopeClient.Management.Tenant().VerifyDomain(context.Background(), "My Tenant", "example.com")
+if err == nil {
+    fmt.Println("Verified at:", time.Unix(verification.VerifiedTime, 0))
+}
 ```
 
 ### Manage Users

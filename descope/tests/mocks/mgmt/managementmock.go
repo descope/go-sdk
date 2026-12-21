@@ -1450,6 +1450,14 @@ type MockTenant struct {
 	UpdateDefaultRolesAssert func(tenantID string, defaultRoles []string)
 	UpdateDefaultRolesError  error
 
+	GetDomainVerificationRecordAssert   func(tenantID string, domain string)
+	GetDomainVerificationRecordResponse *descope.TenantDomainVerificationRecord
+	GetDomainVerificationRecordError    error
+
+	VerifyDomainAssert   func(tenantID string, domain string)
+	VerifyDomainResponse *descope.TenantDomainVerification
+	VerifyDomainError    error
+
 	PatchAssert func(tenantRequest *descope.PatchTenantRequest)
 	PatchError  error
 }
@@ -1537,6 +1545,20 @@ func (m *MockTenant) UpdateDefaultRoles(_ context.Context, tenantID string, defa
 		m.UpdateDefaultRolesAssert(tenantID, defaultRoles)
 	}
 	return m.UpdateDefaultRolesError
+}
+
+func (m *MockTenant) GetDomainVerificationRecord(_ context.Context, tenantID string, domain string) (*descope.TenantDomainVerificationRecord, error) {
+	if m.GetDomainVerificationRecordAssert != nil {
+		m.GetDomainVerificationRecordAssert(tenantID, domain)
+	}
+	return m.GetDomainVerificationRecordResponse, m.GetDomainVerificationRecordError
+}
+
+func (m *MockTenant) VerifyDomain(_ context.Context, tenantID string, domain string) (*descope.TenantDomainVerification, error) {
+	if m.VerifyDomainAssert != nil {
+		m.VerifyDomainAssert(tenantID, domain)
+	}
+	return m.VerifyDomainResponse, m.VerifyDomainError
 }
 
 // Mock SSOApplication

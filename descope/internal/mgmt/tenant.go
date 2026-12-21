@@ -197,6 +197,50 @@ func (t *tenant) RevokeSSOConfigurationLink(ctx context.Context, tenantID string
 	return err
 }
 
+func (t *tenant) GetDomainVerificationRecord(ctx context.Context, tenantID string, domain string) (*descope.TenantDomainVerificationRecord, error) {
+	if tenantID == "" {
+		return nil, utils.NewInvalidArgumentError("tenantID")
+	}
+	if domain == "" {
+		return nil, utils.NewInvalidArgumentError("domain")
+	}
+	req := map[string]any{
+		"tenantId": tenantID,
+		"domain":   domain,
+	}
+	res, err := t.client.DoPostRequest(ctx, api.Routes.ManagementTenantDomainVerificationRecord(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	resp := &descope.TenantDomainVerificationRecord{}
+	if err := utils.Unmarshal([]byte(res.BodyStr), resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+func (t *tenant) VerifyDomain(ctx context.Context, tenantID string, domain string) (*descope.TenantDomainVerification, error) {
+	if tenantID == "" {
+		return nil, utils.NewInvalidArgumentError("tenantID")
+	}
+	if domain == "" {
+		return nil, utils.NewInvalidArgumentError("domain")
+	}
+	req := map[string]any{
+		"tenantId": tenantID,
+		"domain":   domain,
+	}
+	res, err := t.client.DoPostRequest(ctx, api.Routes.ManagementTenantVerifyDomain(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	resp := &descope.TenantDomainVerification{}
+	if err := utils.Unmarshal([]byte(res.BodyStr), resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 func (t *tenant) UpdateDefaultRoles(ctx context.Context, tenantID string, defaultRoles []string) error {
 	if tenantID == "" {
 		return utils.NewInvalidArgumentError("tenantID")
