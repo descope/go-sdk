@@ -90,7 +90,7 @@ type Tenant interface {
 	//
 	// Publish any one of the returned TXT values as a TXT record on the domain, then call VerifyDomain.
 	// When the project's ssoSuiteForceDomainVerification SSO setting is on, the TXT record must be published
-	// when the domain is newly added to the tenant's SSO domains or self provisioning domains, since it is
+	// when the domain is newly added to the tenant's SSO domains, since it is
 	// checked at that time. Keep it published until the domain is added.
 	GetDomainVerificationRecord(ctx context.Context, tenantID string, domain string) (*descope.TenantDomainVerificationRecord, error)
 
