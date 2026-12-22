@@ -2276,6 +2276,11 @@ func baseURLForProjectID(projectID string) string {
 	return defaultURL
 }
 
+// InstanceUUID returns the ID sent as x-descope-sdk-uuid on every request, unique per process.
+func InstanceUUID() string {
+	return instanceUUID
+}
+
 func NewClient(conf ClientParams) *Client {
 	// Must be resolved before the transport is built, which derives settings from it
 	if conf.BaseURL == "" {
