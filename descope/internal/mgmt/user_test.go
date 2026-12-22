@@ -1026,6 +1026,29 @@ func TestUserLoadSuccess(t *testing.T) {
 	assert.True(t, res.OIDC)
 }
 
+func TestUserLoadTenantStatus(t *testing.T) {
+	response := map[string]any{
+		"user": map[string]any{
+			"email":  "a@b.c",
+			"status": "enabled",
+			"userTenants": []map[string]any{
+				{"tenantId": "T1", "tenantName": "Acme", "roleNames": []string{"admin"}, "status": "disabled"},
+				{"tenantId": "T2", "tenantName": "Beta", "roleNames": []string{}},
+			},
+		}}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(nil, response))
+	res, err := m.User().Load(context.Background(), "abc")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "enabled", res.Status)
+	require.Len(t, res.UserTenants, 2)
+	assert.Equal(t, "T1", res.UserTenants[0].TenantID)
+	assert.Equal(t, []string{"admin"}, res.UserTenants[0].Roles)
+	assert.Equal(t, "disabled", res.UserTenants[0].Status)
+	assert.Equal(t, "T2", res.UserTenants[1].TenantID)
+	assert.Empty(t, res.UserTenants[1].Status)
+}
+
 func TestUsersLoad(t *testing.T) {
 	response := map[string]any{
 		"users": []map[string]any{{
