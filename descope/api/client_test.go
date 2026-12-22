@@ -353,6 +353,7 @@ func TestDoRequestDefault(t *testing.T) {
 }
 
 func assertValidUUIDHeader(t *testing.T, r *http.Request) {
+	assert.Equal(t, InstanceUUID(), r.Header.Get("x-descope-sdk-uuid"))
 	_, err := uuid.Parse(r.Header.Get("x-descope-sdk-uuid"))
 	require.NoError(t, err, "uuid header should be a valid uuid")
 }
