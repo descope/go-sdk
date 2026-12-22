@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.44.0](https://github.com/descope/go-sdk/compare/v1.43.1...v1.44.0) (2026-12-22)
+
+
+### Features
+
+* **api:** expose the SDK instance UUID ([#984](https://github.com/descope/go-sdk/issues/984)) ([f8db8ed](https://github.com/descope/go-sdk/commit/f8db8ed55914b6ce4da67da55cdf10c2a14e9095))
+* **license:** send x-descope-fga-license header on FGA requests ([#975](https://github.com/descope/go-sdk/issues/975)) ([6900654](https://github.com/descope/go-sdk/commit/690065458ed5c035595ae260046dfda0909e570b))
+* **mgmt:** add SCIM key management with expiry and permitted IPs ([#981](https://github.com/descope/go-sdk/issues/981)) ([489ed09](https://github.com/descope/go-sdk/commit/489ed09adb4ca8fe8f63b1d74d9e640eaeccb670))
+* **mgmt:** add tenant domain verification APIs ([#983](https://github.com/descope/go-sdk/issues/983)) ([5dc88b0](https://github.com/descope/go-sdk/commit/5dc88b03025fc03e95b2332b1bd11ac06ed37999))
+* **mgmt:** bind access keys to a resource and its permission scopes ([#974](https://github.com/descope/go-sdk/issues/974)) ([f1e1789](https://github.com/descope/go-sdk/commit/f1e17894205071a945664ccbc1a45df892eaa60a))
+* **mgmt:** expose user's per-tenant status in user tenant associations ([#982](https://github.com/descope/go-sdk/issues/982)) ([e9ee0c7](https://github.com/descope/go-sdk/commit/e9ee0c7cc0b9e4998b2c1afb2561872d04c33493))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/descope/go-sdk to v1.43.1 ([#969](https://github.com/descope/go-sdk/issues/969)) ([c8df2aa](https://github.com/descope/go-sdk/commit/c8df2aa0cbea784c450ba95c403b5d4e643c4e23))
+
 ## [1.43.1](https://github.com/descope/go-sdk/compare/v1.43.0...v1.43.1) (2026-12-06)
 
 
