@@ -584,6 +584,7 @@ type LoginOptions struct {
 	TemplateID               string            `json:"templateId,omitempty"`      // for overriding the default messaging template
 	TemplateOptions          map[string]string `json:"templateOptions,omitempty"` // for providing messaging template options (templates that are being sent via email / text message)
 	TenantID                 string            `json:"tenantId,omitempty"`        // for associating the authentication with a specific tenant
+	SSOAppID                 string            `json:"ssoAppId,omitempty"`        // the federated application the user signs in to; with the project's restoreLastTenant setting on, the session gets the tenant the user last selected in that application
 }
 
 func (lo *LoginOptions) IsJWTRequired() bool {

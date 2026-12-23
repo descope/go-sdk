@@ -313,6 +313,19 @@ func TestSignInEmailWithTenantID(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSignInEmailWithSSOAppID(t *testing.T) {
+	a, err := newTestAuth(nil, DoOk(func(r *http.Request) {
+		body, err := readBodyMap(r)
+		require.NoError(t, err)
+		loginOpts, ok := body["loginOptions"].(map[string]any)
+		require.True(t, ok, "loginOptions should be a map")
+		assert.EqualValues(t, "app1", loginOpts["ssoAppId"])
+	}))
+	require.NoError(t, err)
+	_, err = a.OTP().SignIn(context.Background(), descope.MethodEmail, "test@test.com", nil, &descope.LoginOptions{SSOAppID: "app1"})
+	require.NoError(t, err)
+}
+
 func TestEmptyEmailVerifyCodeEmail(t *testing.T) {
 	email := ""
 	a, err := newTestAuth(nil, nil)

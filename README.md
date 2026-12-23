@@ -806,6 +806,12 @@ To remember the selection for a specific application, pass its ID in the options
 info, err := descopeClient.Auth.SelectTenantWithToken(context.Background(), tenantID, refreshToken, &descope.SelectTenantOptions{SSOAppID: "appId1"})
 ```
 
+To sign in to a specific application and get the tenant the user last selected in it, pass its ID as `SSOAppID` in `LoginOptions`:
+
+```go
+maskedAddress, err := descopeClient.Auth.OTP().SignIn(context.Background(), descope.MethodEmail, loginID, r, &descope.LoginOptions{SSOAppID: "appId1"})
+```
+
 ### Tenant User Isolation
 
 When a project has Tenant User Isolation enabled, users with the same login ID in different tenants are treated as completely separate identities. To associate a sign-up or sign-in with a specific tenant in this mode, pass `TenantID` in the options struct:
