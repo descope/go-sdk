@@ -566,6 +566,18 @@ type User interface {
 	// ListPasskeys returns the registered passkeys (WebAuthn devices) for the user with the given login ID.
 	ListPasskeys(ctx context.Context, loginID string) ([]*descope.UserPasskey, error)
 
+	// ListLastTenants returns the tenant the user with the given login ID last selected in each application.
+	ListLastTenants(ctx context.Context, loginID string) ([]*descope.UserLastTenant, error)
+
+	// SetLastTenant sets the tenant the user with the given login ID last selected in the given application.
+	// The user must be a member of the tenant. The value is stored even when the project's
+	// restoreLastTenant setting is off.
+	SetLastTenant(ctx context.Context, loginID, appID, tenantID string) error
+
+	// DeleteLastTenant deletes the tenant the user with the given login ID last selected in the given application.
+	// Pass an empty appID to delete the user's values for all applications.
+	DeleteLastTenant(ctx context.Context, loginID, appID string) error
+
 	// Removes TOTP seed for the user with the given login ID.
 	// Note: The user might not be able to login anymore if they have no other authentication
 	// methods or a verified email/phone.

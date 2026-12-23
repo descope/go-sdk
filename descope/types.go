@@ -73,6 +73,22 @@ type UserPasskey struct {
 	CreatedTime time.Time `json:"createdTime,omitempty"`
 }
 
+// UserLastTenant is the tenant a user last selected in an application. When the project's
+// restoreLastTenant setting is on, this tenant is selected again at the user's next sign-in
+// to that application when no tenant is specified.
+type UserLastTenant struct {
+	AppID        string    `json:"appId,omitempty"`
+	TenantID     string    `json:"tenantId,omitempty"`
+	ModifiedTime time.Time `json:"modifiedTime,omitempty"`
+}
+
+// SelectTenantOptions are optional parameters for selecting a tenant.
+type SelectTenantOptions struct {
+	// SSOAppID is the application the selection is remembered for when the project's
+	// restoreLastTenant setting is on. Defaults to the application the session signed in to.
+	SSOAppID string `json:"ssoAppId,omitempty"`
+}
+
 type WebAuthnTransactionResponse struct {
 	TransactionID string `json:"transactionId,omitempty"`
 	Options       string `json:"options,omitempty"`

@@ -949,14 +949,14 @@ func (m *MockSession) GetMatchedTenantRoles(_ context.Context, token *descope.To
 	return m.GetMatchedTenantRolesResponse
 }
 
-func (m *MockSession) SelectTenantWithRequest(_ context.Context, tenantID string, request *http.Request, w http.ResponseWriter) (*descope.AuthenticationInfo, error) {
+func (m *MockSession) SelectTenantWithRequest(_ context.Context, tenantID string, request *http.Request, w http.ResponseWriter, _ ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
 	if m.SelectTenantWithRequestAssert != nil {
 		m.SelectTenantWithRequestAssert(tenantID, request, w)
 	}
 	return m.SelectTenantWithRequestResponse, m.SelectTenantWithRequestError
 }
 
-func (m *MockSession) SelectTenantWithToken(_ context.Context, tenantID string, refreshToken string) (*descope.AuthenticationInfo, error) {
+func (m *MockSession) SelectTenantWithToken(_ context.Context, tenantID string, refreshToken string, _ ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
 	if m.SelectTenantWithTokenAssert != nil {
 		m.SelectTenantWithTokenAssert(tenantID, refreshToken)
 	}

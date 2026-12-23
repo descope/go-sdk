@@ -766,7 +766,7 @@ func (auth *authenticationService) GetMatchedTenantRoles(_ context.Context, toke
 
 // Select Tenant
 
-func (auth *authenticationService) SelectTenantWithRequest(ctx context.Context, tenantID string, request *http.Request, w http.ResponseWriter) (*descope.AuthenticationInfo, error) {
+func (auth *authenticationService) SelectTenantWithRequest(ctx context.Context, tenantID string, request *http.Request, w http.ResponseWriter, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
 	if request == nil {
 		return nil, utils.NewInvalidArgumentError("request")
 	}
@@ -774,23 +774,30 @@ func (auth *authenticationService) SelectTenantWithRequest(ctx context.Context, 
 	if refreshToken == "" {
 		return nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain refresh token")
 	}
-	return auth.selectTenant(ctx, tenantID, refreshToken, w)
+	return auth.selectTenant(ctx, tenantID, refreshToken, w, options)
 }
 
-func (auth *authenticationService) SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string) (*descope.AuthenticationInfo, error) {
+func (auth *authenticationService) SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
 	if refreshToken == "" {
 		return nil, utils.NewInvalidArgumentError("refreshToken")
 	}
-	return auth.selectTenant(ctx, tenantID, refreshToken, nil)
+	return auth.selectTenant(ctx, tenantID, refreshToken, nil, options)
 }
 
-func (auth *authenticationService) selectTenant(ctx context.Context, tenantID string, refreshToken string, w http.ResponseWriter) (*descope.AuthenticationInfo, error) {
+func (auth *authenticationService) selectTenant(ctx context.Context, tenantID string, refreshToken string, w http.ResponseWriter, options []*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
 	token, err := auth.validateJWT(refreshToken)
 	if err != nil {
 		return nil, err
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.SelectTenant(), map[string]any{"tenant": tenantID}, &api.HTTPRequest{}, refreshToken)
+	body := map[string]any{"tenant": tenantID}
+	for _, opt := range options {
+		if opt != nil && opt.SSOAppID != "" {
+			body["ssoAppId"] = opt.SSOAppID
+		}
+	}
+
+	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.SelectTenant(), body, &api.HTTPRequest{}, refreshToken)
 	if err != nil {
 		return nil, err
 	}

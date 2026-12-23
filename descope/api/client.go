@@ -167,6 +167,9 @@ var (
 			userRemoveAllPasskeys:                 "mgmt/user/passkeys/delete",
 			userRemovePasskey:                     "mgmt/user/passkey/delete",
 			userListPasskeys:                      "mgmt/user/passkeys/list",
+			userListLastTenants:                   "mgmt/user/lasttenants/list",
+			userSetLastTenant:                     "mgmt/user/lasttenant/set",
+			userDeleteLastTenant:                  "mgmt/user/lasttenant/delete",
 			userRemoveTOTPSeed:                    "mgmt/user/totp/delete",
 			userRemoveRecoveryCodes:               "mgmt/user/recovery-codes/delete",
 			userListTrustedDevices:                "mgmt/user/trusteddevices/list",
@@ -538,6 +541,9 @@ type mgmtEndpoints struct {
 	userRemoveAllPasskeys     string
 	userRemovePasskey         string
 	userListPasskeys          string
+	userListLastTenants       string
+	userSetLastTenant         string
+	userDeleteLastTenant      string
 	userRemoveTOTPSeed        string
 	userRemoveRecoveryCodes   string
 	userGetProviderToken      string
@@ -1325,6 +1331,18 @@ func (e *endpoints) ManagementUserRemovePasskey() string {
 
 func (e *endpoints) ManagementUserListPasskeys() string {
 	return path.Join(e.version, e.mgmt.userListPasskeys)
+}
+
+func (e *endpoints) ManagementUserListLastTenants() string {
+	return path.Join(e.version, e.mgmt.userListLastTenants)
+}
+
+func (e *endpoints) ManagementUserSetLastTenant() string {
+	return path.Join(e.version, e.mgmt.userSetLastTenant)
+}
+
+func (e *endpoints) ManagementUserDeleteLastTenant() string {
+	return path.Join(e.version, e.mgmt.userDeleteLastTenant)
 }
 
 func (e *endpoints) ManagementUserRemoveTOTPSeed() string {
