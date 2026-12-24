@@ -80,6 +80,11 @@ type Config struct {
 	RequestTokensProvider sdk.RequestTokensProvider
 	// JWTLeeway (optional, 5 seconds) - used to set the acceptable time skew (leeway) for JWT validation.
 	JWTLeeway time.Duration
+	// Audience (optional, nil) - the audience values this application accepts. When set, the ValidateSession,
+	// RefreshSession and ValidateAndRefreshSession functions (and the middlewares that use them) fail unless the aud
+	// claim of the session token holds at least one of these values. Use descope.WithAudience to set it for a single call.
+	// Empty values are not allowed.
+	Audience []string
 }
 
 func (c *Config) setProjectID() string {

@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/descope/go-sdk/descope"
@@ -51,6 +52,10 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 	config.setManagementKey()
 	config.setAuthManagementKey()
 	config.setJWTEncryptionKeys()
+	// an empty value would silently turn the audience check off
+	if slices.Contains(config.Audience, "") {
+		return nil, utils.NewInvalidArgumentError("Audience")
+	}
 
 	// Auth initialzes a client with the auth management key if provided
 	authClient := api.NewClient(api.ClientParams{
@@ -73,6 +78,7 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 		CookieSameSite:      config.SessionJWTCookieSameSite,
 		JWTLeeway:           config.JWTLeeway,
 		JWTEncryptionKeys:   config.JWTEncryptionKeys,
+		Audience:            config.Audience,
 	}
 	conf.SetCookieNames(config.RefreshCookieName, config.FallBackRefreshCookieNames, config.SessionCookieName, config.FallBackSessionCookieNames)
 	provider := auth.NewProvider(authClient, conf)

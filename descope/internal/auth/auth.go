@@ -36,6 +36,8 @@ type AuthParams struct {
 	fallBackRefreshCookieNames []string
 	JWTLeeway                  time.Duration
 	JWTEncryptionKeys          []string
+	// Audience is the default expected audience of session tokens, empty for no check
+	Audience []string
 }
 
 type defaultRequestTokensProvider struct {
@@ -480,15 +482,19 @@ func (auth *authenticationService) History(request *http.Request) ([]*descope.Us
 
 // Validate Session
 
-func (auth *authenticationService) ValidateSessionWithRequest(request *http.Request) (bool, *descope.Token, error) {
+func (auth *authenticationService) ValidateSessionWithRequest(request *http.Request, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if request == nil {
 		return false, nil, utils.NewInvalidArgumentError("request")
+	}
+	audience, err := auth.expectedAudience(options)
+	if err != nil {
+		return false, nil, err
 	}
 	sessionToken, _ := auth.provideTokens(request)
 	if sessionToken == "" {
 		return false, nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain session token")
 	}
-	ok, token, err := auth.validateSession(request.Context(), sessionToken)
+	ok, token, err := auth.validateSession(request.Context(), sessionToken, audience)
 	if err != nil || !ok {
 		return ok, token, err
 	}
@@ -527,25 +533,68 @@ func enforceDPoPIfNeeded(r *http.Request, tokenString string, token *descope.Tok
 	return validateDPoPProof(proof, r.Method, dpopRequestURL(r), tokenString, jkt, time.Now, jtiStore)
 }
 
-func (auth *authenticationService) ValidateSessionWithToken(ctx context.Context, sessionToken string) (bool, *descope.Token, error) {
+func (auth *authenticationService) ValidateSessionWithToken(ctx context.Context, sessionToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if sessionToken == "" {
 		return false, nil, utils.NewInvalidArgumentError("sessionToken")
 	}
-	return auth.validateSession(ctx, sessionToken)
-}
-
-func (auth *authenticationService) validateSession(_ context.Context, sessionToken string) (valid bool, token *descope.Token, err error) {
-	token, err = auth.validateJWT(sessionToken)
+	audience, err := auth.expectedAudience(options)
 	if err != nil {
 		return false, nil, err
 	}
-	if isRefreshToken(token) {
-		return false, nil, descope.ErrInvalidToken.WithMessage("refresh token cannot be used as a session token")
+	return auth.validateSession(ctx, sessionToken, audience)
+}
+
+func (auth *authenticationService) validateSession(_ context.Context, sessionToken string, audience []string) (valid bool, token *descope.Token, err error) {
+	token, err = auth.validateSessionToken(sessionToken)
+	if err != nil {
+		return false, nil, err
 	}
-	if !isSessionToken(token) {
-		return false, nil, descope.ErrInvalidToken.WithMessage("token is not a session token")
+	if err = validateAudience(token, audience); err != nil {
+		return false, nil, err
 	}
 	return true, token, nil
+}
+
+// validateSessionToken validates the token and that it is a session token, without the audience
+func (auth *authenticationService) validateSessionToken(sessionToken string) (*descope.Token, error) {
+	token, err := auth.validateJWT(sessionToken)
+	if err != nil {
+		return nil, err
+	}
+	if isRefreshToken(token) {
+		return nil, descope.ErrInvalidToken.WithMessage("refresh token cannot be used as a session token")
+	}
+	if !isSessionToken(token) {
+		return nil, descope.ErrInvalidToken.WithMessage("token is not a session token")
+	}
+	return token, nil
+}
+
+// expectedAudience returns the audience a session token must hold: the one passed with
+// descope.WithAudience, else the one set in the client config. Empty means no check.
+func (auth *authenticationsBase) expectedAudience(options []descope.SessionValidationOption) ([]string, error) {
+	o := descope.NewSessionValidationOptions(options...)
+	if !o.AudienceSet {
+		return auth.conf.Audience, nil
+	}
+	// an explicit audience with nothing to check must not turn the check off
+	if len(o.Audience) == 0 || slices.Contains(o.Audience, "") {
+		return nil, utils.NewInvalidArgumentError("audience")
+	}
+	return o.Audience, nil
+}
+
+// validateAudience passes when no audience is expected or the token's aud holds at least one expected value
+func validateAudience(token *descope.Token, audience []string) error {
+	if len(audience) == 0 {
+		return nil
+	}
+	for _, expected := range audience {
+		if slices.Contains(token.Audience, expected) {
+			return nil
+		}
+	}
+	return descope.ErrInvalidAudience.WithMessage("Token audience does not hold any of the expected values")
 }
 
 func isRefreshToken(token *descope.Token) bool {
@@ -559,51 +608,63 @@ func isSessionToken(token *descope.Token) bool {
 
 // Refresh Session
 
-func (auth *authenticationService) RefreshSessionWithRequest(request *http.Request, w http.ResponseWriter) (bool, *descope.Token, error) {
+func (auth *authenticationService) RefreshSessionWithRequest(request *http.Request, w http.ResponseWriter, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if request == nil {
 		return false, nil, utils.NewInvalidArgumentError("request")
+	}
+	audience, err := auth.expectedAudience(options)
+	if err != nil {
+		return false, nil, err
 	}
 	_, refreshToken := auth.provideTokens(request)
 	if refreshToken == "" {
 		return false, nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain refresh token")
 	}
-	return auth.refreshSession(request.Context(), refreshToken, w)
+	return auth.refreshSession(request.Context(), refreshToken, w, audience)
 }
 
-func (auth *authenticationService) RefreshSessionWithToken(ctx context.Context, refreshToken string) (bool, *descope.Token, error) {
+func (auth *authenticationService) RefreshSessionWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
+	return auth.RefreshSessionWithTokenAndWriter(ctx, refreshToken, nil, options...)
+}
+
+func (auth *authenticationService) RefreshSessionWithTokenAndWriter(ctx context.Context, refreshToken string, w http.ResponseWriter, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if refreshToken == "" {
 		return false, nil, utils.NewInvalidArgumentError("refreshToken")
 	}
-	return auth.refreshSession(ctx, refreshToken, nil)
+	audience, err := auth.expectedAudience(options)
+	if err != nil {
+		return false, nil, err
+	}
+	return auth.refreshSession(ctx, refreshToken, w, audience)
 }
 
-func (auth *authenticationService) RefreshSessionWithTokenAndWriter(ctx context.Context, refreshToken string, w http.ResponseWriter) (bool, *descope.Token, error) {
+func (auth *authenticationService) RefreshSessionInfoWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.AuthenticationInfo, error) {
 	if refreshToken == "" {
 		return false, nil, utils.NewInvalidArgumentError("refreshToken")
 	}
-	return auth.refreshSession(ctx, refreshToken, w)
-}
-
-func (auth *authenticationService) RefreshSessionInfoWithToken(ctx context.Context, refreshToken string) (bool, *descope.AuthenticationInfo, error) {
-	if refreshToken == "" {
-		return false, nil, utils.NewInvalidArgumentError("refreshToken")
+	audience, err := auth.expectedAudience(options)
+	if err != nil {
+		return false, nil, err
 	}
-	info, err := auth.refreshSessionInfo(ctx, refreshToken, nil)
+	info, err := auth.refreshSessionInfo(ctx, refreshToken, nil, audience)
 	if err != nil {
 		return false, nil, err
 	}
 	return true, info, nil
 }
 
-func (auth *authenticationService) refreshSession(ctx context.Context, refreshToken string, w http.ResponseWriter) (bool, *descope.Token, error) {
-	info, err := auth.refreshSessionInfo(ctx, refreshToken, w)
+func (auth *authenticationService) refreshSession(ctx context.Context, refreshToken string, w http.ResponseWriter, audience []string) (bool, *descope.Token, error) {
+	info, err := auth.refreshSessionInfo(ctx, refreshToken, w, audience)
 	if err != nil {
 		return false, nil, err
 	}
 	return true, info.SessionToken, nil
 }
 
-func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refreshToken string, w http.ResponseWriter) (*descope.AuthenticationInfo, error) {
+// refreshSessionInfo checks the audience on the new session token, not on the refresh token.
+// The refresh has already happened by then, so cookies are written to w also on a mismatch:
+// dropping them would lose a rotated refresh token.
+func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refreshToken string, w http.ResponseWriter, audience []string) (*descope.AuthenticationInfo, error) {
 	token, err := auth.validateJWT(refreshToken)
 	if err != nil {
 		return nil, err
@@ -623,6 +684,9 @@ func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refre
 	if info.SessionToken == nil { // notest
 		return nil, descope.ErrUnexpectedResponse.WithMessage("Missing session token in refresh response")
 	}
+	if err = validateAudience(info.SessionToken, audience); err != nil {
+		return nil, err
+	}
 
 	info.SessionToken.RefreshExpiration = token.Expiration
 	return info, nil
@@ -630,12 +694,12 @@ func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refre
 
 // Validate & Refresh Session
 
-func (auth *authenticationService) ValidateAndRefreshSessionWithRequest(request *http.Request, w http.ResponseWriter) (bool, *descope.Token, error) {
+func (auth *authenticationService) ValidateAndRefreshSessionWithRequest(request *http.Request, w http.ResponseWriter, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if request == nil {
 		return false, nil, utils.NewInvalidArgumentError("request")
 	}
 	sessionToken, refreshToken := auth.provideTokens(request)
-	valid, token, err := auth.validateAndRefreshSessionWithTokens(request.Context(), sessionToken, refreshToken, w)
+	valid, token, err := auth.validateAndRefreshSessionWithTokens(request.Context(), sessionToken, refreshToken, w, options)
 	if valid { // refresh-only too: a refreshed DPoP-bound session still needs a proof
 		if dpopErr := enforceDPoPIfNeeded(request, sessionToken, token, auth.dpopJTIStore); dpopErr != nil {
 			return false, nil, dpopErr
@@ -644,21 +708,30 @@ func (auth *authenticationService) ValidateAndRefreshSessionWithRequest(request 
 	return valid, token, err
 }
 
-func (auth *authenticationService) ValidateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string) (bool, *descope.Token, error) {
-	return auth.validateAndRefreshSessionWithTokens(ctx, sessionToken, refreshToken, nil)
+func (auth *authenticationService) ValidateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
+	return auth.validateAndRefreshSessionWithTokens(ctx, sessionToken, refreshToken, nil, options)
 }
 
-func (auth *authenticationService) validateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string, w http.ResponseWriter) (valid bool, token *descope.Token, err error) {
+func (auth *authenticationService) validateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string, w http.ResponseWriter, options []descope.SessionValidationOption) (valid bool, token *descope.Token, err error) {
 	if sessionToken == "" && refreshToken == "" {
 		return false, nil, descope.ErrMissingArguments.WithMessage("Both sessionToken and refreshToken are empty")
 	}
+	audience, err := auth.expectedAudience(options)
+	if err != nil {
+		return false, nil, err
+	}
 	if sessionToken != "" {
-		if valid, token, err = auth.validateSession(ctx, sessionToken); valid {
-			return
+		if token, err = auth.validateSessionToken(sessionToken); err == nil {
+			// a live session issued for another audience is not refreshed: the new session
+			// would fail the same way, after spending (and maybe rotating) the refresh token
+			if err = validateAudience(token, audience); err != nil {
+				return false, nil, err
+			}
+			return true, token, nil
 		}
 	}
 	if refreshToken != "" {
-		if valid, token, err = auth.refreshSession(ctx, refreshToken, w); valid {
+		if valid, token, err = auth.refreshSession(ctx, refreshToken, w, audience); valid {
 			return
 		}
 	}

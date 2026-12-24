@@ -60,6 +60,12 @@ func TestNewToken(t *testing.T) {
 	assert.EqualValues(t, projectID, resToken.ProjectID)
 	assert.EqualValues(t, 0, resToken.RefreshExpiration)
 	assert.EqualValues(t, expiration.Unix(), resToken.Expiration)
+	assert.Empty(t, resToken.Audience)
+
+	_ = token.Set(jwt.AudienceKey, []string{"a", "b"})
+	resToken = NewToken(jwtStr, token)
+	assert.Equal(t, []string{"a", "b"}, resToken.Audience)
+	assert.NotContains(t, resToken.Claims, jwt.AudienceKey)
 
 	nullClaimToken, err := jwt.Parse([]byte(`{"sub":"subj","nullClaim":null}`), jwt.WithVerify(false), jwt.WithValidate(false))
 	require.NoError(t, err)
@@ -183,4 +189,19 @@ func TestAssociatedTenantStatusOmittedWhenEmpty(t *testing.T) {
 	b, err = json.Marshal(&UserResponseAssociatedTenant{AssociatedTenant: AssociatedTenant{TenantID: "T1"}, Status: "disabled"})
 	require.NoError(t, err)
 	assert.Contains(t, string(b), `"status":"disabled"`)
+}
+
+func TestSessionValidationOptions(t *testing.T) {
+	o := NewSessionValidationOptions()
+	assert.False(t, o.AudienceSet)
+	assert.Empty(t, o.Audience)
+
+	o = NewSessionValidationOptions(nil, WithAudience("a", "b"))
+	assert.True(t, o.AudienceSet)
+	assert.Equal(t, []string{"a", "b"}, o.Audience)
+
+	// an option with no values is still recorded, so that it fails the call instead of skipping the check
+	o = NewSessionValidationOptions(WithAudience("a"), WithAudience())
+	assert.True(t, o.AudienceSet)
+	assert.Empty(t, o.Audience)
 }

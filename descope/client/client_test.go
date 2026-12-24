@@ -2,13 +2,18 @@ package client
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/mldsa"
 	"github.com/descope/go-sdk/descope"
@@ -16,6 +21,10 @@ import (
 	"github.com/descope/go-sdk/descope/tests/mocks"
 	mocksauth "github.com/descope/go-sdk/descope/tests/mocks/auth"
 	mocksmgmt "github.com/descope/go-sdk/descope/tests/mocks/mgmt"
+	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwk"
+	"github.com/lestrrat-go/jwx/v3/jws"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -313,6 +322,60 @@ func TestProtocolVersionHeaderFollowsCachedKeySet(t *testing.T) {
 			_, _ = a.Management.User().Load(context.Background(), "u")
 			require.NotNil(t, lastHeader)
 			assert.Equal(t, test.expected, lastHeader.Get("x-descope-protocol-version"))
+		})
+	}
+}
+
+func TestConfigAudienceEmptyValue(t *testing.T) {
+	for _, audience := range [][]string{{""}, {"a", ""}} {
+		c, err := NewWithConfig(&Config{ProjectID: "a", PublicKey: "test", Audience: audience})
+		require.ErrorIs(t, err, descope.ErrInvalidArguments)
+		require.Nil(t, c)
+	}
+}
+
+func TestConfigAudience(t *testing.T) {
+	raw, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	priv, err := jwk.Import(raw)
+	require.NoError(t, err)
+	pub, err := priv.PublicKey()
+	require.NoError(t, err)
+	require.NoError(t, pub.Set(jwk.KeyIDKey, "aud-test"))
+	require.NoError(t, pub.Set(jwk.AlgorithmKey, jwa.ES256()))
+	pubJSON, err := json.Marshal(pub)
+	require.NoError(t, err)
+
+	tok := jwt.New()
+	require.NoError(t, tok.Set(jwt.AudienceKey, []string{"api-a"}))
+	require.NoError(t, tok.Set(jwt.IssuerKey, "a"))
+	require.NoError(t, tok.Set(jwt.ExpirationKey, time.Now().Add(time.Hour)))
+	require.NoError(t, tok.Set("drn", descope.SessionCookieName))
+	hdrs := jws.NewHeaders()
+	require.NoError(t, hdrs.Set(jws.KeyIDKey, "aud-test"))
+	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.ES256(), priv, jws.WithProtectedHeaders(hdrs)))
+	require.NoError(t, err)
+
+	for name, test := range map[string]struct {
+		audience []string
+		err      error
+	}{
+		"none":     {},
+		"match":    {audience: []string{"api-b", "api-a"}},
+		"mismatch": {audience: []string{"api-b"}, err: descope.ErrInvalidAudience},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, err := NewWithConfig(&Config{ProjectID: "a", PublicKey: string(pubJSON), Audience: test.audience})
+			require.NoError(t, err)
+			ok, token, err := c.Auth.ValidateSessionWithToken(context.Background(), string(signed))
+			if test.err != nil {
+				require.ErrorIs(t, err, test.err)
+				require.False(t, ok)
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, ok)
+			assert.Equal(t, []string{"api-a"}, token.Audience)
 		})
 	}
 }
