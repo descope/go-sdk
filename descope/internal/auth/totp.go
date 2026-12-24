@@ -37,7 +37,7 @@ func (auth *totp) UpdateUser(ctx context.Context, loginID string, r *http.Reques
 	if err != nil {
 		return nil, err
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeUpdateTOTPURL(), newSignUPTOTPRequestBody(loginID, nil), withDeviceBinding(r, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeUpdateTOTPURL(), newSignUPTOTPRequestBody(loginID, nil), withDeviceBinding(r, pswd, nil), pswd)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (auth *totp) SignInCode(ctx context.Context, loginID string, code string, r
 		}
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeVerifyTOTPCodeURL(), newAuthenticationVerifyTOTPRequestBody(loginID, code, loginOptions), withDeviceBinding(r, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeVerifyTOTPCodeURL(), newAuthenticationVerifyTOTPRequestBody(loginID, code, loginOptions), withDeviceBinding(r, pswd, nil), pswd)
 	if err != nil {
 		return nil, err
 	}

@@ -21,7 +21,7 @@ func (auth *notp) SignIn(ctx context.Context, loginID string, r *http.Request, l
 			return nil, descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeNOTPSignInURL(), newNOTPAuthenticationRequestBody(loginID, loginOptions), withDeviceBinding(r, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeNOTPSignInURL(), newNOTPAuthenticationRequestBody(loginID, loginOptions), withDeviceBinding(r, pswd, nil), pswd)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (auth *notp) UpdateUser(ctx context.Context, loginID, phone string, updateO
 		updateOptions = &descope.NOTPUpdateOptions{}
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeNOTPUpdateUserURL(), newNOTPUpdateUserRequestBody(loginID, phone, updateOptions), withDeviceBinding(r, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeNOTPUpdateUserURL(), newNOTPUpdateUserRequestBody(loginID, phone, updateOptions), withDeviceBinding(r, pswd, nil), pswd)
 	if err != nil {
 		return nil, err
 	}

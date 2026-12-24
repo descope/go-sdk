@@ -60,7 +60,7 @@ func (auth *password) UpdateUserPassword(ctx context.Context, loginID, newPasswo
 		return err
 	}
 
-	_, err = auth.client.DoPostRequest(ctx, api.Routes.UpdateUserPassword(), authenticationPasswordUpdateRequestBody{LoginID: loginID, NewPassword: newPassword}, withDeviceBinding(r, nil), pswd)
+	_, err = auth.client.DoPostRequest(ctx, api.Routes.UpdateUserPassword(), authenticationPasswordUpdateRequestBody{LoginID: loginID, NewPassword: newPassword}, withDeviceBinding(r, pswd, nil), pswd)
 	if err != nil {
 		return err
 	}

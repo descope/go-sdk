@@ -57,7 +57,7 @@ func (auth *webAuthn) SignInStart(ctx context.Context, loginID string, origin st
 		}
 	}
 
-	res, err := auth.client.DoPostRequest(ctx, api.Routes.WebAuthnSignInStart(), authenticationWebAuthnSignInRequestBody{LoginID: loginID, Origin: origin, LoginOptions: loginOptions}, withDeviceBinding(r, nil), pswd)
+	res, err := auth.client.DoPostRequest(ctx, api.Routes.WebAuthnSignInStart(), authenticationWebAuthnSignInRequestBody{LoginID: loginID, Origin: origin, LoginOptions: loginOptions}, withDeviceBinding(r, pswd, nil), pswd)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (auth *webAuthn) UpdateUserDeviceStart(ctx context.Context, loginID string,
 	if len(mfa) > 0 {
 		mfaVal = mfa[0]
 	}
-	res, err := auth.client.DoPostRequest(ctx, api.Routes.WebAuthnUpdateUserDeviceStart(), authenticationWebAuthnAddDeviceRequestBody{LoginID: loginID, Origin: origin, MFA: mfaVal}, withDeviceBinding(r, nil), pswd)
+	res, err := auth.client.DoPostRequest(ctx, api.Routes.WebAuthnUpdateUserDeviceStart(), authenticationWebAuthnAddDeviceRequestBody{LoginID: loginID, Origin: origin, MFA: mfaVal}, withDeviceBinding(r, pswd, nil), pswd)
 	if err != nil {
 		return nil, err
 	}

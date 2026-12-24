@@ -165,3 +165,19 @@ func TestDeviceBindingAbsent(t *testing.T) {
 		})
 	}
 }
+
+// A plain sign-in sends no refresh token, so a leftover cookie from an older session must stay behind
+func TestDeviceBindingWithoutRefreshToken(t *testing.T) {
+	r := &http.Request{Header: http.Header{}}
+	r.AddCookie(&http.Cookie{Name: descope.RefreshCookieName, Value: jwtRTokenValid})
+	r.AddCookie(&http.Cookie{Name: descope.DeviceBoundRefreshCookieName, Value: "leftover"})
+	r.Header.Set("Secure-Session-Skipped", "unreachable")
+
+	sent := runRequestCall(t, func(a *authenticationService, r *http.Request) error {
+		_, err := a.OTP().SignIn(context.Background(), descope.MethodEmail, "a@b.com", r, nil)
+		return err
+	}, r)
+
+	assert.NotContains(t, sent.Header, "Cookie")
+	assert.NotContains(t, sent.Header, "Secure-Session-Skipped")
+}

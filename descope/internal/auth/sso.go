@@ -45,7 +45,7 @@ func (auth *sso) Start(ctx context.Context, tenant string, redirectURL string, p
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeSSOStartURL(), loginOptions, withDeviceBinding(r, &api.HTTPRequest{QueryParams: m}), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeSSOStartURL(), loginOptions, withDeviceBinding(r, pswd, &api.HTTPRequest{QueryParams: m}), pswd)
 	if err != nil {
 		return
 	}

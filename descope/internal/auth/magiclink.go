@@ -27,7 +27,7 @@ func (auth *magicLink) SignIn(ctx context.Context, method descope.DeliveryMethod
 	}
 	masked := getMaskedValue(method)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeMagicLinkSignInURL(method), newMagicLinkAuthenticationRequestBody(loginID, URI, false, loginOptions), withDeviceBinding(r, options), pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeMagicLinkSignInURL(method), newMagicLinkAuthenticationRequestBody(loginID, URI, false, loginOptions), withDeviceBinding(r, pswd, options), pswd)
 	return masked.GetMasked(), err
 }
 
@@ -91,7 +91,7 @@ func (auth *magicLink) UpdateUserEmail(ctx context.Context, loginID, email, URI 
 	}
 	masked := getMaskedValue(descope.MethodEmail)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserEmailMagicLink(), newMagicLinkUpdateEmailRequestBody(loginID, email, URI, false, updateOptions), withDeviceBinding(r, options), pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserEmailMagicLink(), newMagicLinkUpdateEmailRequestBody(loginID, email, URI, false, updateOptions), withDeviceBinding(r, pswd, options), pswd)
 	return masked.GetMasked(), err
 }
 
@@ -117,6 +117,6 @@ func (auth *magicLink) UpdateUserPhone(ctx context.Context, method descope.Deliv
 	}
 	masked := getMaskedValue(descope.MethodSMS)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserPhoneMagiclink(method), newMagicLinkUpdatePhoneRequestBody(loginID, phone, URI, false, updateOptions), withDeviceBinding(r, options), pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserPhoneMagiclink(method), newMagicLinkUpdatePhoneRequestBody(loginID, phone, URI, false, updateOptions), withDeviceBinding(r, pswd, options), pswd)
 	return masked.GetMasked(), err
 }

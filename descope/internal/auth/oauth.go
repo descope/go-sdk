@@ -46,7 +46,7 @@ func (auth *oauth) startUpdate(ctx context.Context, provider descope.OAuthProvid
 }
 
 func (auth *oauth) doStart(ctx context.Context, provider descope.OAuthProvider, params map[string]string, r *http.Request, pswd string, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
-	httpResponse, err := auth.client.DoPostRequest(ctx, authorizeURL, loginOptions, withDeviceBinding(r, &api.HTTPRequest{QueryParams: params}), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, authorizeURL, loginOptions, withDeviceBinding(r, pswd, &api.HTTPRequest{QueryParams: params}), pswd)
 	if err != nil {
 		return
 	}
