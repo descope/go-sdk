@@ -648,7 +648,8 @@ func (auth *authenticationService) RefreshSessionInfoWithToken(ctx context.Conte
 	}
 	info, err := auth.refreshSessionInfo(ctx, refreshToken, nil, audience)
 	if err != nil {
-		return false, nil, err
+		// on an audience mismatch info still holds the refresh token
+		return false, info, err
 	}
 	return true, info, nil
 }
@@ -662,8 +663,8 @@ func (auth *authenticationService) refreshSession(ctx context.Context, refreshTo
 }
 
 // refreshSessionInfo checks the audience on the new session token, not on the refresh token.
-// The refresh has already happened by then, so cookies are written to w also on a mismatch:
-// dropping them would lose a rotated refresh token.
+// The refresh has already happened by then, so a rotated refresh token must not be lost on a
+// mismatch: cookies are written to w, and the refresh token is returned without the session token.
 func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refreshToken string, w http.ResponseWriter, audience []string) (*descope.AuthenticationInfo, error) {
 	token, err := auth.validateJWT(refreshToken)
 	if err != nil {
@@ -685,7 +686,7 @@ func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refre
 		return nil, descope.ErrUnexpectedResponse.WithMessage("Missing session token in refresh response")
 	}
 	if err = validateAudience(info.SessionToken, audience); err != nil {
-		return nil, err
+		return &descope.AuthenticationInfo{RefreshToken: info.RefreshToken}, err
 	}
 
 	info.SessionToken.RefreshExpiration = token.Expiration

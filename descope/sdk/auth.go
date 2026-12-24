@@ -401,6 +401,8 @@ type Authentication interface {
 	// When refresh token rotation is enabled for the project, the rotated refresh token is
 	// returned in AuthenticationInfo.RefreshToken and must be used for subsequent refreshes.
 	// returns true upon success or false, the authentication info and an error upon failure.
+	// When the failure is descope.ErrInvalidAudience the refresh has already taken place, so the
+	// authentication info is returned with only RefreshToken set, to keep a rotated refresh token.
 	RefreshSessionInfoWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.AuthenticationInfo, error)
 
 	// ValidateAndRefreshSessionWithRequest - Use to validate a session of a given request.

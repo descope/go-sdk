@@ -200,10 +200,7 @@ func TestRefreshSessionAudience(t *testing.T) {
 			return ok, err
 		},
 		"RefreshSessionInfoWithToken": func(a *authenticationService, options ...descope.SessionValidationOption) (bool, error) {
-			ok, info, err := a.RefreshSessionInfoWithToken(ctx, jwtRTokenValid, options...)
-			if !ok {
-				assert.Nil(t, info)
-			}
+			ok, _, err := a.RefreshSessionInfoWithToken(ctx, jwtRTokenValid, options...)
 			return ok, err
 		},
 	} {
@@ -236,6 +233,24 @@ func TestRefreshSessionAudienceMismatchKeepsCookies(t *testing.T) {
 	ok, _, err := a.RefreshSessionWithTokenAndWriter(context.Background(), jwtRTokenValid, response, descope.WithAudience("other"))
 	requireAudienceMismatch(t, ok, err)
 	require.NotEmpty(t, response.Result().Cookies())
+}
+
+// With refresh token rotation the old refresh token is spent, so a mismatch still returns the rotated one
+func TestRefreshSessionInfoWithTokenAudienceMismatchKeepsRefreshToken(t *testing.T) {
+	a, _ := newAudienceTestAuth(t)
+	// the provided token differs from the refreshJwt of the response, as with rotation
+	ok, info, err := a.RefreshSessionInfoWithToken(context.Background(), jwtTokenValid, descope.WithAudience("other"))
+	requireAudienceMismatch(t, ok, err)
+	require.NotNil(t, info)
+	require.NotNil(t, info.RefreshToken)
+	assert.Equal(t, jwtRTokenValid, info.RefreshToken.JWT)
+	assert.Nil(t, info.SessionToken)
+
+	// any other failure returns no info
+	ok, info, err = a.RefreshSessionInfoWithToken(context.Background(), jwtTokenExpired, descope.WithAudience("other"))
+	require.False(t, ok)
+	require.Error(t, err)
+	assert.Nil(t, info)
 }
 
 func TestValidateAndRefreshSessionWithTokensAudience(t *testing.T) {

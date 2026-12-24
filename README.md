@@ -712,7 +712,7 @@ authorized, sessionToken, err := descopeClient.Auth.ValidateAndRefreshSessionWit
 
 - The audience of a validated token is available in `sessionToken.Audience`.
 - Empty audience values are rejected, both in the config and in `descope.WithAudience`, so a missing setting never turns the check off.
-- On a refresh, the audience is checked on the new session token, after the refresh has taken place.
+- On a refresh, the audience is checked on the new session token, after the refresh has taken place. So that a rotated refresh token is not lost on a mismatch, cookies are still written when a `ResponseWriter` is given, and `RefreshSessionInfoWithToken` returns the authentication info with only `RefreshToken` set, next to the error.
 - `ValidateAndRefreshSession` does not refresh a session that is still valid but was issued for another audience.
 
 #### DPoP (Sender-Constrained Tokens)
