@@ -52,9 +52,9 @@ func NewWithConfig(config *Config) (*DescopeClient, error) {
 	config.setManagementKey()
 	config.setAuthManagementKey()
 	config.setJWTEncryptionKeys()
-	// an empty value would silently turn the audience check off
-	if slices.Contains(config.Audience, "") {
-		return nil, utils.NewInvalidArgumentError("Audience")
+	// an empty list or an empty value would silently turn the audience check off, only nil means no check
+	if config.Audience != nil && (len(config.Audience) == 0 || slices.Contains(config.Audience, "")) {
+		return nil, descope.ErrInvalidArguments.WithMessage("The Audience config cannot be an empty list or contain an empty value")
 	}
 
 	// Auth initialzes a client with the auth management key if provided

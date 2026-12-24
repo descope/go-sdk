@@ -327,9 +327,10 @@ func TestProtocolVersionHeaderFollowsCachedKeySet(t *testing.T) {
 }
 
 func TestConfigAudienceEmptyValue(t *testing.T) {
-	for _, audience := range [][]string{{""}, {"a", ""}} {
+	for _, audience := range [][]string{{}, {""}, {"a", ""}} {
 		c, err := NewWithConfig(&Config{ProjectID: "a", PublicKey: "test", Audience: audience})
 		require.ErrorIs(t, err, descope.ErrInvalidArguments)
+		require.ErrorContains(t, err, "Audience config cannot be an empty list or contain an empty value")
 		require.Nil(t, c)
 	}
 }

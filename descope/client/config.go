@@ -83,7 +83,7 @@ type Config struct {
 	// Audience (optional, nil) - the audience values this application accepts. When set, the ValidateSession,
 	// RefreshSession and ValidateAndRefreshSession functions (and the middlewares that use them) fail unless the aud
 	// claim of the session token holds at least one of these values. Use descope.WithAudience to set it for a single call.
-	// Empty values are not allowed.
+	// Leave it nil for no check: an empty list and empty values are not allowed.
 	Audience []string
 }
 
