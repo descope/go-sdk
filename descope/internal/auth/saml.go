@@ -35,7 +35,7 @@ func (auth *saml) Start(ctx context.Context, tenant string, redirectURL string, 
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeSAMLStartURL(), loginOptions, &api.HTTPRequest{QueryParams: m}, pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeSAMLStartURL(), loginOptions, withDeviceBinding(r, pswd, &api.HTTPRequest{QueryParams: m}), pswd)
 	if err != nil {
 		return
 	}
