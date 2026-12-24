@@ -85,7 +85,7 @@ type UserLastTenant struct {
 // SelectTenantOptions are optional parameters for selecting a tenant.
 type SelectTenantOptions struct {
 	// SSOAppID is the application the selection is remembered for when the project's
-	// restoreLastTenant setting is on. Defaults to the application the session signed in to.
+	// restoreLastTenant setting is on. Without it, the selection is not remembered.
 	SSOAppID string `json:"ssoAppId,omitempty"`
 }
 

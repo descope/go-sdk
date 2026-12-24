@@ -798,9 +798,9 @@ if err != nil {
 }
 ```
 
-When the project's `restoreLastTenant` setting is on, the selected tenant is remembered for the application
-the session signed in to, and selected again at the user's next sign-in to that application when no tenant is specified.
-To remember the selection for a specific application, pass its ID in the options:
+When the project's `restoreLastTenant` setting is on and the selection names an application, the selected tenant is
+remembered for that application, and selected again at the user's next sign-in to it when no tenant is specified.
+To name the application, pass its ID in the options:
 
 ```go
 info, err := descopeClient.Auth.SelectTenantWithToken(context.Background(), tenantID, refreshToken, &descope.SelectTenantOptions{SSOAppID: "appId1"})
