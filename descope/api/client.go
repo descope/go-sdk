@@ -31,6 +31,9 @@ const (
 	AuthorizationHeaderName   = "Authorization"
 	BearerAuthorizationPrefix = "Bearer "
 	nullString                = "null"
+
+	// Sent by a browser that could not renew its device proof
+	SecureSessionSkippedHeaderName = "Secure-Session-Skipped"
 )
 
 var (

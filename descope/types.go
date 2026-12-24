@@ -1987,6 +1987,8 @@ const (
 
 	SessionCookieName = "DS"
 	RefreshCookieName = "DSR"
+	// Proves that the refresh token is used on the device it is bound to
+	DeviceBoundRefreshCookieName = "DBR"
 
 	RedirectLocationCookieName = "Location"
 

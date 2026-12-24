@@ -27,7 +27,7 @@ func (auth *otp) SignIn(ctx context.Context, method descope.DeliveryMethod, logi
 	}
 	masked := getMaskedValue(method)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeSignInURL(method), newSignInRequestBody(loginID, loginOptions), options, pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeSignInURL(method), newSignInRequestBody(loginID, loginOptions), withDeviceBinding(r, options), pswd)
 	return masked.GetMasked(), err
 }
 
@@ -107,7 +107,7 @@ func (auth *otp) UpdateUserEmail(ctx context.Context, loginID, email string, upd
 	}
 	masked := getMaskedValue(descope.MethodEmail)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserEmailOTP(), newOTPUpdateEmailRequestBody(loginID, email, updateOptions), options, pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserEmailOTP(), newOTPUpdateEmailRequestBody(loginID, email, updateOptions), withDeviceBinding(r, options), pswd)
 	return masked.GetMasked(), err
 }
 
@@ -133,6 +133,6 @@ func (auth *otp) UpdateUserPhone(ctx context.Context, method descope.DeliveryMet
 	}
 	masked := getMaskedValue(descope.MethodSMS)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserPhoneOTP(method), newOTPUpdatePhoneRequestBody(loginID, phone, updateOptions), options, pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserPhoneOTP(method), newOTPUpdatePhoneRequestBody(loginID, phone, updateOptions), withDeviceBinding(r, options), pswd)
 	return masked.GetMasked(), err
 }

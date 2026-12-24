@@ -29,7 +29,7 @@ func (auth *oauth) startAuth(ctx context.Context, provider descope.OAuthProvider
 		}
 	}
 
-	return auth.doStart(ctx, provider, m, pswd, loginOptions, w, authorizeURL)
+	return auth.doStart(ctx, provider, m, r, pswd, loginOptions, w, authorizeURL)
 }
 
 func (auth *oauth) startUpdate(ctx context.Context, provider descope.OAuthProvider, redirectURL string, loginHint string, allowAllMerge bool, r *http.Request, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
@@ -42,11 +42,11 @@ func (auth *oauth) startUpdate(ctx context.Context, provider descope.OAuthProvid
 		return "", descope.ErrRefreshToken
 	}
 
-	return auth.doStart(ctx, provider, m, pswd, loginOptions, w, authorizeURL)
+	return auth.doStart(ctx, provider, m, r, pswd, loginOptions, w, authorizeURL)
 }
 
-func (auth *oauth) doStart(ctx context.Context, provider descope.OAuthProvider, params map[string]string, pswd string, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
-	httpResponse, err := auth.client.DoPostRequest(ctx, authorizeURL, loginOptions, &api.HTTPRequest{QueryParams: params}, pswd)
+func (auth *oauth) doStart(ctx context.Context, provider descope.OAuthProvider, params map[string]string, r *http.Request, pswd string, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
+	httpResponse, err := auth.client.DoPostRequest(ctx, authorizeURL, loginOptions, withDeviceBinding(r, &api.HTTPRequest{QueryParams: params}), pswd)
 	if err != nil {
 		return
 	}
