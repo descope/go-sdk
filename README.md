@@ -828,6 +828,20 @@ if err != nil {
 }
 ```
 
+When the project's `restoreLastTenant` setting is on and the selection names an application, the selected tenant is
+remembered for that application, and selected again at the user's next sign-in to it when no tenant is specified.
+To name the application, pass its ID in the options:
+
+```go
+info, err := descopeClient.Auth.SelectTenantWithToken(context.Background(), tenantID, refreshToken, &descope.SelectTenantOptions{SSOAppID: "appId1"})
+```
+
+To sign in to a specific application and get the tenant the user last selected in it, pass its ID as `SSOAppID` in `LoginOptions`:
+
+```go
+maskedAddress, err := descopeClient.Auth.OTP().SignIn(context.Background(), descope.MethodEmail, loginID, r, &descope.LoginOptions{SSOAppID: "appId1"})
+```
+
 ### Tenant User Isolation
 
 When a project has Tenant User Isolation enabled, users with the same login ID in different tenants are treated as completely separate identities. To associate a sign-up or sign-in with a specific tenant in this mode, pass `TenantID` in the options struct:
@@ -1201,6 +1215,19 @@ user, err := descopeClient.Management.User().SetSSOApps(context.Background(), "<
 user, err := descopeClient.Management.User().RemoveSSOApps(context.Background(), "desmond@descope.com",[]string{"appId2"})
 // If needed, can be using the user ID as well
 user, err := descopeClient.Management.User().RemoveSSOApps(context.Background(), "<user-id>",[]string{"appId2"})
+
+// Manage the tenant a user last selected in each application. When the project's
+// restoreLastTenant setting is on, that tenant is selected again at the user's next
+// sign-in to the application when no tenant is specified.
+lastTenants, err := descopeClient.Management.User().ListLastTenants(context.Background(), "desmond@descope.com")
+for _, lastTenant := range lastTenants {
+    // Do something with lastTenant.AppID, lastTenant.TenantID and lastTenant.ModifiedTime
+}
+// The user must be a member of the tenant
+err = descopeClient.Management.User().SetLastTenant(context.Background(), "desmond@descope.com", "appId1", "tenantId1")
+err = descopeClient.Management.User().DeleteLastTenant(context.Background(), "desmond@descope.com", "appId1")
+// Pass an empty application ID to delete the user's values for all applications
+err = descopeClient.Management.User().DeleteLastTenant(context.Background(), "desmond@descope.com", "")
 
 // User deletion cannot be undone. Use carefully.
 err := descopeClient.Management.User().Delete(context.Background(), "desmond@descope.com")

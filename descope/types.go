@@ -73,6 +73,22 @@ type UserPasskey struct {
 	CreatedTime time.Time `json:"createdTime,omitempty"`
 }
 
+// UserLastTenant is the tenant a user last selected in an application. When the project's
+// restoreLastTenant setting is on, this tenant is selected again at the user's next sign-in
+// to that application when no tenant is specified.
+type UserLastTenant struct {
+	AppID        string    `json:"appId,omitempty"`
+	TenantID     string    `json:"tenantId,omitempty"`
+	ModifiedTime time.Time `json:"modifiedTime,omitempty"`
+}
+
+// SelectTenantOptions are optional parameters for selecting a tenant.
+type SelectTenantOptions struct {
+	// SSOAppID is the application the selection is remembered for when the project's
+	// restoreLastTenant setting is on. Without it, the selection is not remembered.
+	SSOAppID string `json:"ssoAppId,omitempty"`
+}
+
 type WebAuthnTransactionResponse struct {
 	TransactionID string `json:"transactionId,omitempty"`
 	Options       string `json:"options,omitempty"`
@@ -604,6 +620,7 @@ type LoginOptions struct {
 	TemplateID               string            `json:"templateId,omitempty"`      // for overriding the default messaging template
 	TemplateOptions          map[string]string `json:"templateOptions,omitempty"` // for providing messaging template options (templates that are being sent via email / text message)
 	TenantID                 string            `json:"tenantId,omitempty"`        // for associating the authentication with a specific tenant
+	SSOAppID                 string            `json:"ssoAppId,omitempty"`        // the federated application the user signs in to; with the project's restoreLastTenant setting on, the session gets the tenant the user last selected in that application
 }
 
 func (lo *LoginOptions) IsJWTRequired() bool {

@@ -460,10 +460,12 @@ type Authentication interface {
 	GetMatchedTenantRoles(ctx context.Context, token *descope.Token, tenant string, roles []string) []string
 
 	// SelectTenantWithRequest - Adds a dedicated claim to the JWTs to indicate the tenant on which the user is currently authenticated
-	SelectTenantWithRequest(ctx context.Context, tenantID string, request *http.Request, w http.ResponseWriter) (*descope.AuthenticationInfo, error)
+	// Pass options to set the application the selection is remembered for (see SelectTenantOptions).
+	SelectTenantWithRequest(ctx context.Context, tenantID string, request *http.Request, w http.ResponseWriter, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error)
 
 	// SelectTenantWithToken - Adds a dedicated claim to the JWTs to indicate the tenant on which the user is currently authenticated
-	SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string) (*descope.AuthenticationInfo, error)
+	// Pass options to set the application the selection is remembered for (see SelectTenantOptions).
+	SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error)
 
 	// Logout - Logs out from the current session and deletes the session and refresh cookies in the http response.
 	// Use the ResponseWriter (optional) to apply the cookies to the response automatically.

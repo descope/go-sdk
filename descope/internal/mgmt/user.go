@@ -2,6 +2,7 @@ package mgmt
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"time"
 
@@ -776,6 +777,69 @@ func (u *user) ListPasskeys(ctx context.Context, loginID string) ([]*descope.Use
 	}
 
 	return passkeys, nil
+}
+
+type userLastTenantRaw struct {
+	AppID        string      `json:"appId,omitempty"`
+	TenantID     string      `json:"tenantId,omitempty"`
+	ModifiedTime json.Number `json:"modifiedTime,omitempty"`
+}
+
+func (u *user) ListLastTenants(ctx context.Context, loginID string) ([]*descope.UserLastTenant, error) {
+	if loginID == "" {
+		return nil, utils.NewInvalidArgumentError("loginID")
+	}
+
+	req := map[string]any{"loginId": loginID}
+	res, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserListLastTenants(), req, nil, "")
+	if err != nil {
+		return nil, err
+	}
+
+	outRaw := struct {
+		LastTenants []*userLastTenantRaw `json:"lastTenants"`
+	}{}
+	if err := utils.Unmarshal([]byte(res.BodyStr), &outRaw); err != nil {
+		return nil, err
+	}
+
+	lastTenants := []*descope.UserLastTenant{}
+	for _, t := range outRaw.LastTenants {
+		modifiedTime, _ := t.ModifiedTime.Int64()
+		lastTenants = append(lastTenants, &descope.UserLastTenant{
+			AppID:        t.AppID,
+			TenantID:     t.TenantID,
+			ModifiedTime: time.Unix(modifiedTime, 0).UTC(),
+		})
+	}
+
+	return lastTenants, nil
+}
+
+func (u *user) SetLastTenant(ctx context.Context, loginID, appID, tenantID string) error {
+	if loginID == "" {
+		return utils.NewInvalidArgumentError("loginID")
+	}
+	if appID == "" {
+		return utils.NewInvalidArgumentError("appID")
+	}
+	if tenantID == "" {
+		return utils.NewInvalidArgumentError("tenantID")
+	}
+
+	req := map[string]any{"loginId": loginID, "appId": appID, "tenantId": tenantID}
+	_, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserSetLastTenant(), req, nil, "")
+	return err
+}
+
+func (u *user) DeleteLastTenant(ctx context.Context, loginID, appID string) error {
+	if loginID == "" {
+		return utils.NewInvalidArgumentError("loginID")
+	}
+
+	req := map[string]any{"loginId": loginID, "appId": appID}
+	_, err := u.client.DoPostRequest(ctx, api.Routes.ManagementUserDeleteLastTenant(), req, nil, "")
+	return err
 }
 
 func (u *user) RemoveTOTPSeed(ctx context.Context, loginID string) error {
