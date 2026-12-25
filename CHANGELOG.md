@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.45.0](https://github.com/descope/go-sdk/compare/v1.44.0...v1.45.0) (2026-12-25)
+
+
+### Features
+
+* **mgmt:** manage the tenant a user last selected per application ([#986](https://github.com/descope/go-sdk/issues/986)) ([8d6f2f1](https://github.com/descope/go-sdk/commit/8d6f2f129d3805a477813f5e81a3203ab92bab2e))
+* validate the audience of a session token ([#988](https://github.com/descope/go-sdk/issues/988)) ([8a3ec10](https://github.com/descope/go-sdk/commit/8a3ec1029b9674a8f85bc00bcb6c42ea31ec27a4))
+
 ## [1.44.0](https://github.com/descope/go-sdk/compare/v1.43.1...v1.44.0) (2026-12-22)
 
 
