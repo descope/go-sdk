@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -31,12 +30,7 @@ import (
 
 func TestEnvVariableProjectID(t *testing.T) {
 	expectedProjectID := "test"
-	err := os.Setenv(descope.EnvironmentVariableProjectID, expectedProjectID)
-	defer func() {
-		err = os.Setenv(descope.EnvironmentVariableProjectID, "")
-		require.NoError(t, err)
-	}()
-	require.NoError(t, err)
+	t.Setenv(descope.EnvironmentVariableProjectID, expectedProjectID)
 	a, err := New()
 	require.NoError(t, err)
 	assert.EqualValues(t, expectedProjectID, a.config.ProjectID)
@@ -46,12 +40,7 @@ func TestEnvVariableProjectID(t *testing.T) {
 
 func TestEnvVariablePublicKey(t *testing.T) {
 	expectedPublicKey := "test"
-	err := os.Setenv(descope.EnvironmentVariablePublicKey, expectedPublicKey)
-	defer func() {
-		err = os.Setenv(descope.EnvironmentVariablePublicKey, "")
-		require.NoError(t, err)
-	}()
-	require.NoError(t, err)
+	t.Setenv(descope.EnvironmentVariablePublicKey, expectedPublicKey)
 	a, err := NewWithConfig(&Config{ProjectID: "a"})
 	require.NoError(t, err)
 	assert.EqualValues(t, expectedPublicKey, a.config.PublicKey)
@@ -61,12 +50,7 @@ func TestEnvVariablePublicKey(t *testing.T) {
 
 func TestEnvVariableManagementKey(t *testing.T) {
 	expectedManagementKey := "test"
-	err := os.Setenv(descope.EnvironmentVariableManagementKey, expectedManagementKey)
-	defer func() {
-		err = os.Setenv(descope.EnvironmentVariableManagementKey, "")
-		require.NoError(t, err)
-	}()
-	require.NoError(t, err)
+	t.Setenv(descope.EnvironmentVariableManagementKey, expectedManagementKey)
 	a, err := NewWithConfig(&Config{ProjectID: "a"})
 	require.NoError(t, err)
 	assert.EqualValues(t, expectedManagementKey, a.config.ManagementKey)
@@ -99,12 +83,7 @@ func TestInvalidJWTEncryptionKeysEnvVariable(t *testing.T) {
 
 func TestEnvVariableAuthManagementKey(t *testing.T) {
 	expectedManagementKey := "test"
-	err := os.Setenv(descope.EnvironmentVariableAuthManagementKey, expectedManagementKey)
-	defer func() {
-		err = os.Setenv(descope.EnvironmentVariableAuthManagementKey, "")
-		require.NoError(t, err)
-	}()
-	require.NoError(t, err)
+	t.Setenv(descope.EnvironmentVariableAuthManagementKey, expectedManagementKey)
 	a, err := NewWithConfig(&Config{ProjectID: "a"})
 	require.NoError(t, err)
 	assert.EqualValues(t, expectedManagementKey, a.config.AuthManagementKey)
@@ -225,12 +204,14 @@ func TestConcurrentClients(t *testing.T) {
 }
 
 func TestEmptyProjectID(t *testing.T) {
+	t.Setenv(descope.EnvironmentVariableProjectID, "")
 	_, err := New()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Project ID is missing")
 }
 
 func TestAllowEmptyProjectID(t *testing.T) {
+	t.Setenv(descope.EnvironmentVariableProjectID, "")
 	a, err := NewWithConfig(&Config{AllowEmptyProjectID: true})
 	require.NoError(t, err)
 	assert.Empty(t, a.config.ProjectID)

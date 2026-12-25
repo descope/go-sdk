@@ -2,7 +2,7 @@ module github.com/descope/go-sdk
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	filippo.io/mldsa v1.0.0
