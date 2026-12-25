@@ -451,12 +451,48 @@ const (
 )
 
 type Token struct {
-	RefreshExpiration int64          `json:"refreshExpiration,omitempty"`
-	Expiration        int64          `json:"expiration,omitempty"`
-	JWT               string         `json:"jwt,omitempty"`
-	ID                string         `json:"id,omitempty"`
-	ProjectID         string         `json:"projectId,omitempty"`
-	Claims            map[string]any `json:"claims,omitempty"`
+	RefreshExpiration int64  `json:"refreshExpiration,omitempty"`
+	Expiration        int64  `json:"expiration,omitempty"`
+	JWT               string `json:"jwt,omitempty"`
+	ID                string `json:"id,omitempty"`
+	ProjectID         string `json:"projectId,omitempty"`
+	// Audience holds the values of the token's aud claim, which is not part of Claims.
+	Audience []string       `json:"audience,omitempty"`
+	Claims   map[string]any `json:"claims,omitempty"`
+}
+
+// SessionValidationOptions holds the options of a session validation or refresh call.
+// Build it with SessionValidationOption functions such as WithAudience.
+type SessionValidationOptions struct {
+	// Audience holds the audience values the caller accepts.
+	Audience []string
+	// AudienceSet is true when WithAudience was passed, also with no values.
+	AudienceSet bool
+}
+
+// SessionValidationOption is an option of the session validation and refresh functions.
+type SessionValidationOption func(*SessionValidationOptions)
+
+// WithAudience makes a session validation or refresh fail unless the aud claim of the session
+// token holds at least one of the given values. It replaces the audience set in the client
+// Config for this call. Passing no value, or only empty values, fails the call, so a missing
+// setting never turns the check off.
+func WithAudience(audience ...string) SessionValidationOption {
+	return func(o *SessionValidationOptions) {
+		o.Audience = audience
+		o.AudienceSet = true
+	}
+}
+
+// NewSessionValidationOptions applies the given options in order.
+func NewSessionValidationOptions(options ...SessionValidationOption) *SessionValidationOptions {
+	o := &SessionValidationOptions{}
+	for _, option := range options {
+		if option != nil {
+			option(o)
+		}
+	}
+	return o
 }
 
 // GetDPoPThumbprint returns the cnf.jkt claim from the token, or empty string if absent.
@@ -693,11 +729,13 @@ func NewToken(JWT string, token jwt.Token) *Token {
 		}
 	}
 	expiration, _ := token.Expiration()
+	audience, _ := token.Audience()
 	return &Token{
 		JWT:        JWT,
 		ID:         sub,
 		ProjectID:  projectID,
 		Expiration: expiration.Unix(),
+		Audience:   audience,
 		Claims:     claims,
 	}
 }

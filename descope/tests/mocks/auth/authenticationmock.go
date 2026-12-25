@@ -787,21 +787,21 @@ type MockSession struct {
 	HistoryResponse []*descope.UserHistoryResponse
 }
 
-func (m *MockSession) ValidateSessionWithRequest(r *http.Request) (bool, *descope.Token, error) {
+func (m *MockSession) ValidateSessionWithRequest(r *http.Request, _ ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if m.ValidateSessionAssert != nil {
 		m.ValidateSessionAssert(r)
 	}
 	return !m.ValidateSessionResponseFailure, m.ValidateSessionResponse, m.ValidateSessionError
 }
 
-func (m *MockSession) ValidateSessionWithToken(_ context.Context, sessionToken string) (bool, *descope.Token, error) {
+func (m *MockSession) ValidateSessionWithToken(_ context.Context, sessionToken string, _ ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if m.ValidateSessionTokenAssert != nil {
 		m.ValidateSessionTokenAssert(sessionToken)
 	}
 	return !m.ValidateSessionTokenResponseFailure, m.ValidateSessionTokenResponse, m.ValidateSessionTokenError
 }
 
-func (m *MockSession) RefreshSessionWithRequest(r *http.Request, w http.ResponseWriter) (bool, *descope.Token, error) {
+func (m *MockSession) RefreshSessionWithRequest(r *http.Request, w http.ResponseWriter, _ ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if m.RefreshSessionResponseFailure {
 		return false, nil, m.RefreshSessionError
 	}
@@ -823,7 +823,7 @@ func (m *MockSession) RefreshSessionWithRequest(r *http.Request, w http.Response
 	return !m.RefreshSessionResponseFailure, m.RefreshSessionResponse, m.RefreshSessionError
 }
 
-func (m *MockSession) RefreshSessionWithToken(_ context.Context, refreshToken string) (bool, *descope.Token, error) {
+func (m *MockSession) RefreshSessionWithToken(_ context.Context, refreshToken string, _ ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if m.RefreshSessionResponseFailure {
 		return false, nil, m.RefreshSessionError
 	}
@@ -845,7 +845,7 @@ func (m *MockSession) RefreshSessionWithToken(_ context.Context, refreshToken st
 	return !m.RefreshSessionResponseFailure, m.RefreshSessionResponse, m.RefreshSessionError
 }
 
-func (m *MockSession) RefreshSessionWithTokenAndWriter(_ context.Context, refreshToken string, w http.ResponseWriter) (bool, *descope.Token, error) {
+func (m *MockSession) RefreshSessionWithTokenAndWriter(_ context.Context, refreshToken string, w http.ResponseWriter, _ ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if m.RefreshSessionWithTokenAndWriterFailure {
 		return false, nil, m.RefreshSessionWithTokenAndWriterError
 	}
@@ -857,7 +857,7 @@ func (m *MockSession) RefreshSessionWithTokenAndWriter(_ context.Context, refres
 	return !m.RefreshSessionWithTokenAndWriterFailure, m.RefreshSessionWithTokenAndWriterResponse, m.RefreshSessionWithTokenAndWriterError
 }
 
-func (m *MockSession) RefreshSessionInfoWithToken(_ context.Context, refreshToken string) (bool, *descope.AuthenticationInfo, error) {
+func (m *MockSession) RefreshSessionInfoWithToken(_ context.Context, refreshToken string, _ ...descope.SessionValidationOption) (bool, *descope.AuthenticationInfo, error) {
 	if m.RefreshSessionInfoWithTokenFailure {
 		return false, nil, m.RefreshSessionInfoWithTokenError
 	}
@@ -869,13 +869,13 @@ func (m *MockSession) RefreshSessionInfoWithToken(_ context.Context, refreshToke
 	return !m.RefreshSessionInfoWithTokenFailure, m.RefreshSessionInfoWithTokenResponse, m.RefreshSessionInfoWithTokenError
 }
 
-func (m *MockSession) ValidateAndRefreshSessionWithRequest(r *http.Request, w http.ResponseWriter) (bool, *descope.Token, error) {
+func (m *MockSession) ValidateAndRefreshSessionWithRequest(r *http.Request, w http.ResponseWriter, _ ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if m.ValidateAndRefreshSessionAssert != nil {
 		m.ValidateAndRefreshSessionAssert(r, w)
 	}
 	return !m.ValidateAndRefreshSessionResponseFailure, m.ValidateAndRefreshSessionResponse, m.ValidateAndRefreshSessionError
 }
-func (m *MockSession) ValidateAndRefreshSessionWithTokens(_ context.Context, sessionToken, refreshToken string) (bool, *descope.Token, error) {
+func (m *MockSession) ValidateAndRefreshSessionWithTokens(_ context.Context, sessionToken, refreshToken string, _ ...descope.SessionValidationOption) (bool, *descope.Token, error) {
 	if m.ValidateAndRefreshSessionTokensAssert != nil {
 		m.ValidateAndRefreshSessionTokensAssert(sessionToken, refreshToken)
 	}
