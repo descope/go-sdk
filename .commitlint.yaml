@@ -1,4 +1,4 @@
-version: v0.18.6
+min-version: v0.12.0
 formatter: default
 
 rules:
@@ -11,8 +11,7 @@ rules:
   - type-case
   - type-empty
   - scope-case
-  - subject-empty
-  - subject-full-stop
+  - description-full-stop
 
 severity:
   default: error
@@ -38,10 +37,11 @@ settings:
       - chore
       - revert
   type-case:
-    argument: lower
+    argument: lower-case
   scope-case:
-    argument: lower
-  subject-full-stop:
+    argument: lower-case
+  description-full-stop:
     argument: "."
-    flags:
-      negate: true
+  body-leading-blank: {}
+  footer-leading-blank: {}
+  type-empty: {}
