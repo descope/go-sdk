@@ -1268,6 +1268,14 @@ if err == nil {
     }
 }
 
+// Search the users disabled in a tenant: StatusTenantID matches each user's status in that tenant
+// instead of the project status
+usersResp, total, err = descopeClient.Management.User().SearchAll(context.Background(), &descope.UserSearchOptions{
+    TenantIDs:      []string{"my-tenant-id"},
+    Statuses:       []descope.UserStatus{descope.UserStatusDisabled},
+    StatusTenantID: "my-tenant-id",
+})
+
 // Logout given user from all its devices, by login ID
 // Session types (optional string array) can be added to logout request
 // Which will cause only session that were marked with this specific type to be revoked

@@ -1460,6 +1460,9 @@ func makeSearchAllRequest(options *descope.UserSearchOptions) map[string]any {
 	if len(options.TempLockReasons) > 0 {
 		req["tempLockReasons"] = options.TempLockReasons
 	}
+	if options.StatusTenantID != "" {
+		req["statusTenantId"] = options.StatusTenantID
+	}
 	return req
 }
 
