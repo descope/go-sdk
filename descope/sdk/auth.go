@@ -357,40 +357,46 @@ type Authentication interface {
 	SSO() SSOServiceProvider
 	WebAuthn() WebAuthn
 
+	// The session validation and refresh functions below accept descope.WithAudience, to require
+	// that the aud claim of the session token holds at least one of the given values. Without it,
+	// the Audience of the client Config applies, and with neither the audience is not checked.
+	// On a refresh the audience is checked on the new session token. A mismatch fails
+	// with descope.ErrInvalidAudience.
+
 	// ValidateSessionWithRequest - Use to validate a session of a given request.
 	// Should be called before any private API call that requires authorization.
 	// Alternatively use ValidateSessionWithToken with the token directly.
 	// A refresh token is never accepted as the session token.
 	// returns true upon success or false, the session token and an error upon failure.
-	ValidateSessionWithRequest(request *http.Request) (bool, *descope.Token, error)
+	ValidateSessionWithRequest(request *http.Request, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// ValidateSessionWithToken - Use to validate a session token directly.
 	// Should be called before any private API call that requires authorization.
 	// Alternatively use ValidateSessionWithRequest with the incoming request.
 	// A refresh token is never accepted as the session token.
 	// returns true upon success or false, the session token and an error upon failure.
-	ValidateSessionWithToken(ctx context.Context, sessionToken string) (bool, *descope.Token, error)
+	ValidateSessionWithToken(ctx context.Context, sessionToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// ValidateSessionWithRequest - Use to refresh an expired session of a given request.
 	// Should be called when a session has expired (failed validation) to renew it.
 	// Use the ResponseWriter (optional) to apply the cookies to the response automatically.
 	// Alternatively use RefreshSessionWithToken with the refresh token directly.
 	// returns true upon success or false, the updated session token and an error upon failure.
-	RefreshSessionWithRequest(request *http.Request, w http.ResponseWriter) (bool, *descope.Token, error)
+	RefreshSessionWithRequest(request *http.Request, w http.ResponseWriter, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// RefreshSessionWithToken - Use to refresh an expired session with a given refresh token.
 	// Should be called when a session has expired (failed validation) to renew it.
 	// Alternatively use RefreshSessionWithRequest with the incoming request.
 	// A device-bound session is rejected here, use RefreshSessionWithRequest for it.
 	// returns true upon success or false, the updated session token and an error upon failure.
-	RefreshSessionWithToken(ctx context.Context, refreshToken string) (bool, *descope.Token, error)
+	RefreshSessionWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// RefreshSessionWithTokenAndWriter - Use to refresh a session with a given refresh token and ResponseWriter.
 	// Use the ResponseWriter (optional) to apply the cookies to the response automatically.
 	// Alternatively use RefreshSessionWithRequest with the incoming request.
 	// A device-bound session is rejected here, use RefreshSessionWithRequest for it.
 	// returns true upon success or false, the updated session token and an error upon failure.
-	RefreshSessionWithTokenAndWriter(ctx context.Context, refreshToken string, w http.ResponseWriter) (bool, *descope.Token, error)
+	RefreshSessionWithTokenAndWriter(ctx context.Context, refreshToken string, w http.ResponseWriter, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// RefreshSessionInfoWithToken - Use to refresh an expired session with a given refresh token,
 	// returning the full authentication info rather than only the session token.
@@ -398,7 +404,9 @@ type Authentication interface {
 	// returned in AuthenticationInfo.RefreshToken and must be used for subsequent refreshes.
 	// A device-bound session is rejected here, use RefreshSessionWithRequest for it.
 	// returns true upon success or false, the authentication info and an error upon failure.
-	RefreshSessionInfoWithToken(ctx context.Context, refreshToken string) (bool, *descope.AuthenticationInfo, error)
+	// When the failure is descope.ErrInvalidAudience the refresh has already taken place, so the
+	// authentication info is returned with only RefreshToken set, to keep a rotated refresh token.
+	RefreshSessionInfoWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.AuthenticationInfo, error)
 
 	// ValidateAndRefreshSessionWithRequest - Use to validate a session of a given request.
 	// Should be called before any private API call that requires authorization.
@@ -408,7 +416,7 @@ type Authentication interface {
 	// A refresh token is never accepted as the session token.
 	// A DPoP-bound session requires the session token (current or expired) with its DPoP proof; a refresh cookie alone is rejected.
 	// returns true upon success or false, the potentially updated session token and an error upon failure.
-	ValidateAndRefreshSessionWithRequest(request *http.Request, w http.ResponseWriter) (bool, *descope.Token, error)
+	ValidateAndRefreshSessionWithRequest(request *http.Request, w http.ResponseWriter, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// ValidateAndRefreshSessionWithTokens - Use to validate a session with the session and refresh tokens.
 	// Should be called before any private API call that requires authorization.
@@ -417,7 +425,7 @@ type Authentication interface {
 	// A refresh token is never accepted as the session token.
 	// A device-bound session cannot be refreshed here, use ValidateAndRefreshSessionWithRequest for it.
 	// returns true upon success or false, the potentially updated session token and an error upon failure.
-	ValidateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string) (bool, *descope.Token, error)
+	ValidateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// ExchangeAccessKey - Use to exchange an access key for a session token.
 	ExchangeAccessKey(ctx context.Context, accessKey string, loginOptions *descope.AccessKeyLoginOptions) (bool, *descope.Token, error)
@@ -456,11 +464,13 @@ type Authentication interface {
 	GetMatchedTenantRoles(ctx context.Context, token *descope.Token, tenant string, roles []string) []string
 
 	// SelectTenantWithRequest - Adds a dedicated claim to the JWTs to indicate the tenant on which the user is currently authenticated
-	SelectTenantWithRequest(ctx context.Context, tenantID string, request *http.Request, w http.ResponseWriter) (*descope.AuthenticationInfo, error)
+	// Pass options to set the application the selection is remembered for (see SelectTenantOptions).
+	SelectTenantWithRequest(ctx context.Context, tenantID string, request *http.Request, w http.ResponseWriter, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error)
 
 	// SelectTenantWithToken - Adds a dedicated claim to the JWTs to indicate the tenant on which the user is currently authenticated
+	// Pass options to set the application the selection is remembered for (see SelectTenantOptions).
 	// A device-bound session is rejected here, use SelectTenantWithRequest for it.
-	SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string) (*descope.AuthenticationInfo, error)
+	SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error)
 
 	// Logout - Logs out from the current session and deletes the session and refresh cookies in the http response.
 	// Use the ResponseWriter (optional) to apply the cookies to the response automatically.

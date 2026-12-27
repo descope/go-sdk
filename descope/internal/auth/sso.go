@@ -40,12 +40,12 @@ func (auth *sso) Start(ctx context.Context, tenant string, redirectURL string, p
 
 	var pswd string
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		ctx, pswd, err = auth.getValidRefreshToken(ctx, r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeSSOStartURL(), loginOptions, withDeviceBinding(r, pswd, &api.HTTPRequest{QueryParams: m}), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeSSOStartURL(), loginOptions, &api.HTTPRequest{QueryParams: m}, pswd)
 	if err != nil {
 		return
 	}

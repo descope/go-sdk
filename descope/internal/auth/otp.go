@@ -20,14 +20,14 @@ func (auth *otp) SignIn(ctx context.Context, method descope.DeliveryMethod, logi
 		return "", utils.NewInvalidArgumentError("loginID")
 	}
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		ctx, pswd, err = auth.getValidRefreshToken(ctx, r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
 	masked := getMaskedValue(method)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeSignInURL(method), newSignInRequestBody(loginID, loginOptions), withDeviceBinding(r, pswd, options), pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeSignInURL(method), newSignInRequestBody(loginID, loginOptions), options, pswd)
 	return masked.GetMasked(), err
 }
 
@@ -98,7 +98,7 @@ func (auth *otp) UpdateUserEmail(ctx context.Context, loginID, email string, upd
 	if !emailRegex.MatchString(email) {
 		return "", utils.NewInvalidArgumentError("email")
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	ctx, pswd, err := auth.getValidRefreshToken(ctx, r)
 	if err != nil {
 		return "", err
 	}
@@ -107,7 +107,7 @@ func (auth *otp) UpdateUserEmail(ctx context.Context, loginID, email string, upd
 	}
 	masked := getMaskedValue(descope.MethodEmail)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserEmailOTP(), newOTPUpdateEmailRequestBody(loginID, email, updateOptions), withDeviceBinding(r, pswd, options), pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserEmailOTP(), newOTPUpdateEmailRequestBody(loginID, email, updateOptions), options, pswd)
 	return masked.GetMasked(), err
 }
 
@@ -124,7 +124,7 @@ func (auth *otp) UpdateUserPhone(ctx context.Context, method descope.DeliveryMet
 	if method != descope.MethodSMS && method != descope.MethodVoice && method != descope.MethodWhatsApp {
 		return "", utils.NewInvalidArgumentError("method")
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	ctx, pswd, err := auth.getValidRefreshToken(ctx, r)
 	if err != nil {
 		return "", err
 	}
@@ -133,6 +133,6 @@ func (auth *otp) UpdateUserPhone(ctx context.Context, method descope.DeliveryMet
 	}
 	masked := getMaskedValue(descope.MethodSMS)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserPhoneOTP(method), newOTPUpdatePhoneRequestBody(loginID, phone, updateOptions), withDeviceBinding(r, pswd, options), pswd)
+	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserPhoneOTP(method), newOTPUpdatePhoneRequestBody(loginID, phone, updateOptions), options, pswd)
 	return masked.GetMasked(), err
 }

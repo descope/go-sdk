@@ -55,12 +55,12 @@ func (auth *password) UpdateUserPassword(ctx context.Context, loginID, newPasswo
 	if loginID == "" {
 		return utils.NewInvalidArgumentError("loginID")
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	ctx, pswd, err := auth.getValidRefreshToken(ctx, r)
 	if err != nil {
 		return err
 	}
 
-	_, err = auth.client.DoPostRequest(ctx, api.Routes.UpdateUserPassword(), authenticationPasswordUpdateRequestBody{LoginID: loginID, NewPassword: newPassword}, withDeviceBinding(r, pswd, nil), pswd)
+	_, err = auth.client.DoPostRequest(ctx, api.Routes.UpdateUserPassword(), authenticationPasswordUpdateRequestBody{LoginID: loginID, NewPassword: newPassword}, nil, pswd)
 	if err != nil {
 		return err
 	}

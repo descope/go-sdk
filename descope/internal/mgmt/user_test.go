@@ -2363,6 +2363,122 @@ func TestUserListUserPasskeysError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestUserListLastTenantsSuccess(t *testing.T) {
+	modifiedEpoch := int64(1700000000)
+	response := map[string]any{"lastTenants": []map[string]any{
+		{"appId": "app1", "tenantId": "t1", "modifiedTime": modifiedEpoch},
+		{"appId": "app2", "tenantId": "t2", "modifiedTime": "1700000060"},
+	}}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.Equal(t, "/v1/mgmt/user/lasttenants/list", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "abc", req["loginId"])
+	}, response))
+	res, err := m.User().ListLastTenants(context.Background(), "abc")
+	require.NoError(t, err)
+	require.Len(t, res, 2)
+	require.Equal(t, "app1", res[0].AppID)
+	require.Equal(t, "t1", res[0].TenantID)
+	require.Equal(t, time.Unix(modifiedEpoch, 0).UTC(), res[0].ModifiedTime)
+	require.Equal(t, "app2", res[1].AppID)
+	require.Equal(t, "t2", res[1].TenantID)
+	require.Equal(t, time.Unix(modifiedEpoch+60, 0).UTC(), res[1].ModifiedTime)
+}
+
+func TestUserListLastTenantsEmpty(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(nil, map[string]any{}))
+	res, err := m.User().ListLastTenants(context.Background(), "abc")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	require.Empty(t, res)
+}
+
+func TestUserListLastTenantsBadInput(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOk(nil))
+	_, err := m.User().ListLastTenants(context.Background(), "")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+}
+
+func TestUserListLastTenantsError(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	_, err := m.User().ListLastTenants(context.Background(), "abc")
+	require.Error(t, err)
+}
+
+func TestUserListLastTenantsBadResponse(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(nil, map[string]any{"lastTenants": "bad"}))
+	_, err := m.User().ListLastTenants(context.Background(), "abc")
+	require.Error(t, err)
+}
+
+func TestUserSetLastTenantSuccess(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.Equal(t, "/v1/mgmt/user/lasttenant/set", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "abc", req["loginId"])
+		require.Equal(t, "app1", req["appId"])
+		require.Equal(t, "t1", req["tenantId"])
+	}, map[string]any{}))
+	err := m.User().SetLastTenant(context.Background(), "abc", "app1", "t1")
+	require.NoError(t, err)
+}
+
+func TestUserSetLastTenantBadInput(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOk(nil))
+	err := m.User().SetLastTenant(context.Background(), "", "app1", "t1")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	err = m.User().SetLastTenant(context.Background(), "abc", "", "t1")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+	err = m.User().SetLastTenant(context.Background(), "abc", "app1", "")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+}
+
+func TestUserSetLastTenantError(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	err := m.User().SetLastTenant(context.Background(), "abc", "app1", "t1")
+	require.Error(t, err)
+}
+
+func TestUserDeleteLastTenantSuccess(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
+		require.Equal(t, "/v1/mgmt/user/lasttenant/delete", r.URL.Path)
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "abc", req["loginId"])
+		require.Equal(t, "app1", req["appId"])
+	}, map[string]any{}))
+	err := m.User().DeleteLastTenant(context.Background(), "abc", "app1")
+	require.NoError(t, err)
+}
+
+func TestUserDeleteLastTenantAllApps(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
+		req := map[string]any{}
+		require.NoError(t, helpers.ReadBody(r, &req))
+		require.Equal(t, "abc", req["loginId"])
+		require.Equal(t, "", req["appId"])
+	}, map[string]any{}))
+	err := m.User().DeleteLastTenant(context.Background(), "abc", "")
+	require.NoError(t, err)
+}
+
+func TestUserDeleteLastTenantBadInput(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoOk(nil))
+	err := m.User().DeleteLastTenant(context.Background(), "", "app1")
+	require.ErrorIs(t, err, descope.ErrInvalidArguments)
+}
+
+func TestUserDeleteLastTenantError(t *testing.T) {
+	m := newTestMgmt(nil, helpers.DoBadRequest(nil))
+	err := m.User().DeleteLastTenant(context.Background(), "abc", "app1")
+	require.Error(t, err)
+}
+
 func TestUserTOTPSeedSuccess(t *testing.T) {
 	response := map[string]any{}
 	m := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {

@@ -515,11 +515,40 @@ func TestSelectTenantWithToken(t *testing.T) {
 		b, err := readBodyMap(r)
 		require.NoError(t, err)
 		assert.EqualValues(t, "tid", b["tenant"])
+		assert.NotContains(t, b, "ssoAppId")
 	}))
 	require.NoError(t, err)
 	info, err := a.SelectTenantWithToken(context.Background(), "tid", jwtRTokenValid)
 	require.NoError(t, err)
 	require.NotNil(t, info)
+}
+
+func TestSelectTenantWithTokenSSOAppID(t *testing.T) {
+	a, err := newTestAuth(nil, DoOk(func(r *http.Request) {
+		b, err := readBodyMap(r)
+		require.NoError(t, err)
+		assert.EqualValues(t, "tid", b["tenant"])
+		assert.EqualValues(t, "app1", b["ssoAppId"])
+	}))
+	require.NoError(t, err)
+	info, err := a.SelectTenantWithToken(context.Background(), "tid", jwtRTokenValid, nil, &descope.SelectTenantOptions{SSOAppID: "app1"})
+	require.NoError(t, err)
+	require.NotNil(t, info)
+}
+
+func TestSelectTenantWithRequestSSOAppID(t *testing.T) {
+	a, err := newTestAuth(nil, DoOk(func(r *http.Request) {
+		b, err := readBodyMap(r)
+		require.NoError(t, err)
+		assert.EqualValues(t, "tid", b["tenant"])
+		assert.EqualValues(t, "app1", b["ssoAppId"])
+	}))
+	require.NoError(t, err)
+	request := &http.Request{Header: http.Header{}}
+	request.AddCookie(&http.Cookie{Name: descope.RefreshCookieName, Value: jwtRTokenValid})
+	authInfo, err := a.SelectTenantWithRequest(context.Background(), "tid", request, nil, &descope.SelectTenantOptions{SSOAppID: "app1"})
+	require.NoError(t, err)
+	require.NotNil(t, authInfo)
 }
 
 func TestSelectTenantWithTokenInvalidInput(t *testing.T) {

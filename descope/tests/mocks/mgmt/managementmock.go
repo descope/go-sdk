@@ -647,6 +647,16 @@ type MockUser struct {
 	ListPasskeysResponse []*descope.UserPasskey
 	ListPasskeysError    error
 
+	ListLastTenantsAssert   func(loginID string)
+	ListLastTenantsResponse []*descope.UserLastTenant
+	ListLastTenantsError    error
+
+	SetLastTenantAssert func(loginID, appID, tenantID string)
+	SetLastTenantError  error
+
+	DeleteLastTenantAssert func(loginID, appID string)
+	DeleteLastTenantError  error
+
 	RemoveTOTPSeedAssert func(loginID string)
 	RemoveTOTPSeedError  error
 
@@ -1121,6 +1131,27 @@ func (m *MockUser) ListPasskeys(_ context.Context, loginID string) ([]*descope.U
 		m.ListPasskeysAssert(loginID)
 	}
 	return m.ListPasskeysResponse, m.ListPasskeysError
+}
+
+func (m *MockUser) ListLastTenants(_ context.Context, loginID string) ([]*descope.UserLastTenant, error) {
+	if m.ListLastTenantsAssert != nil {
+		m.ListLastTenantsAssert(loginID)
+	}
+	return m.ListLastTenantsResponse, m.ListLastTenantsError
+}
+
+func (m *MockUser) SetLastTenant(_ context.Context, loginID, appID, tenantID string) error {
+	if m.SetLastTenantAssert != nil {
+		m.SetLastTenantAssert(loginID, appID, tenantID)
+	}
+	return m.SetLastTenantError
+}
+
+func (m *MockUser) DeleteLastTenant(_ context.Context, loginID, appID string) error {
+	if m.DeleteLastTenantAssert != nil {
+		m.DeleteLastTenantAssert(loginID, appID)
+	}
+	return m.DeleteLastTenantError
 }
 
 func (m *MockUser) RemoveTOTPSeed(_ context.Context, loginID string) error {

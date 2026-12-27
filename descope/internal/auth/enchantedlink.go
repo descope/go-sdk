@@ -19,12 +19,12 @@ func (auth *enchantedLink) SignIn(ctx context.Context, loginID, URI string, r *h
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		ctx, pswd, err = auth.getValidRefreshToken(ctx, r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeEnchantedLinkSignInURL(descope.MethodEmail), newMagicLinkAuthenticationRequestBody(loginID, URI, true, loginOptions), withDeviceBinding(r, pswd, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeEnchantedLinkSignInURL(descope.MethodEmail), newMagicLinkAuthenticationRequestBody(loginID, URI, true, loginOptions), nil, pswd)
 	if err != nil {
 		return nil, err
 	}
@@ -95,14 +95,14 @@ func (auth *enchantedLink) UpdateUserEmail(ctx context.Context, loginID, email, 
 	if !emailRegex.MatchString(email) {
 		return nil, utils.NewInvalidArgumentError("email")
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	ctx, pswd, err := auth.getValidRefreshToken(ctx, r)
 	if err != nil {
 		return nil, err
 	}
 	if updateOptions == nil {
 		updateOptions = &descope.UpdateOptions{}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeUpdateUserEmailEnchantedLink(), newMagicLinkUpdateEmailRequestBody(loginID, email, URI, true, updateOptions), withDeviceBinding(r, pswd, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeUpdateUserEmailEnchantedLink(), newMagicLinkUpdateEmailRequestBody(loginID, email, URI, true, updateOptions), nil, pswd)
 	if err != nil {
 		return nil, err
 	}
@@ -116,12 +116,12 @@ func (auth *enchantedLink) SignInWithPhone(ctx context.Context, phone, URI strin
 		return nil, utils.NewInvalidArgumentError("phone")
 	}
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		ctx, pswd, err = auth.getValidRefreshToken(ctx, r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeEnchantedLinkSignInURL(descope.MethodSMS), newMagicLinkAuthenticationRequestBody(phone, URI, true, loginOptions), withDeviceBinding(r, pswd, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeEnchantedLinkSignInURL(descope.MethodSMS), newMagicLinkAuthenticationRequestBody(phone, URI, true, loginOptions), nil, pswd)
 	if err != nil {
 		return nil, err
 	}
@@ -175,14 +175,14 @@ func (auth *enchantedLink) UpdateUserPhone(ctx context.Context, loginID, phone, 
 	if !phoneRegex.MatchString(phone) {
 		return nil, utils.NewInvalidArgumentError("phone")
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	ctx, pswd, err := auth.getValidRefreshToken(ctx, r)
 	if err != nil {
 		return nil, err
 	}
 	if updateOptions == nil {
 		updateOptions = &descope.UpdateOptions{}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeUpdateUserPhoneEnchantedLink(), newMagicLinkUpdatePhoneRequestBody(loginID, phone, URI, true, updateOptions), withDeviceBinding(r, pswd, nil), pswd)
+	httpResponse, err := auth.client.DoPostRequest(ctx, composeUpdateUserPhoneEnchantedLink(), newMagicLinkUpdatePhoneRequestBody(loginID, phone, URI, true, updateOptions), nil, pswd)
 	if err != nil {
 		return nil, err
 	}

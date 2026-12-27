@@ -685,6 +685,36 @@ if authorized, sessionToken, err := descopeClient.Auth.ValidateAndRefreshSession
 
 Choose the right session validation and refresh combination that suits your needs.
 
+#### Audience Validation
+
+By default the `aud` claim of the session token is not checked. If your project sets a custom audience
+(for example with a JWT Template), validate it so that your API only accepts tokens that were issued for it.
+Validation passes when the token's `aud` claim holds at least one of the expected values.
+
+Set the expected audience once, when creating the client. It then applies to every `ValidateSession`, `RefreshSession`
+and `ValidateAndRefreshSession` function, and to the middlewares that use them:
+
+```go
+descopeClient, err := client.NewWithConfig(&client.Config{ProjectID: projectID, Audience: []string{"my-audience"}})
+```
+
+Or pass it on a single call with `descope.WithAudience`, which replaces the audience of the client config for that call:
+
+```go
+authorized, sessionToken, err := descopeClient.Auth.ValidateSessionWithToken(context.Background(), sessionToken, descope.WithAudience("my-audience"))
+if errors.Is(err, descope.ErrInvalidAudience) {
+    // the token is valid, but it was issued for another audience
+}
+
+// the same option is accepted by the request, refresh and validate-and-refresh functions
+authorized, sessionToken, err := descopeClient.Auth.ValidateAndRefreshSessionWithRequest(r, w, descope.WithAudience("my-audience", "my-other-audience"))
+```
+
+- The audience of a validated token is available in `sessionToken.Audience`.
+- An empty list and empty audience values are rejected, both in the config and in `descope.WithAudience`, so a missing setting never turns the check off. Leave `Audience` unset (nil) for no check.
+- On a refresh, the audience is checked on the new session token, after the refresh has taken place. So that a rotated refresh token is not lost on a mismatch, cookies are still written when a `ResponseWriter` is given, and `RefreshSessionInfoWithToken` returns the authentication info with only `RefreshToken` set, next to the error.
+- `ValidateAndRefreshSession` does not refresh a session that is still valid but was issued for another audience.
+
 #### DPoP (Sender-Constrained Tokens)
 
 If your authorization server issues [DPoP-bound access tokens](https://www.rfc-editor.org/rfc/rfc9449) (tokens that contain a `cnf.jkt` claim), the Descope SDK automatically enforces proof-of-possession on every request.
@@ -796,6 +826,20 @@ info, err := descopeClient.Auth.SelectTenantWithToken(context.Background(), tena
 if err != nil {
     // failed to select a tenant
 }
+```
+
+When the project's `restoreLastTenant` setting is on and the selection names an application, the selected tenant is
+remembered for that application, and selected again at the user's next sign-in to it when no tenant is specified.
+To name the application, pass its ID in the options:
+
+```go
+info, err := descopeClient.Auth.SelectTenantWithToken(context.Background(), tenantID, refreshToken, &descope.SelectTenantOptions{SSOAppID: "appId1"})
+```
+
+To sign in to a specific application and get the tenant the user last selected in it, pass its ID as `SSOAppID` in `LoginOptions`:
+
+```go
+maskedAddress, err := descopeClient.Auth.OTP().SignIn(context.Background(), descope.MethodEmail, loginID, r, &descope.LoginOptions{SSOAppID: "appId1"})
 ```
 
 ### Tenant User Isolation
@@ -1171,6 +1215,19 @@ user, err := descopeClient.Management.User().SetSSOApps(context.Background(), "<
 user, err := descopeClient.Management.User().RemoveSSOApps(context.Background(), "desmond@descope.com",[]string{"appId2"})
 // If needed, can be using the user ID as well
 user, err := descopeClient.Management.User().RemoveSSOApps(context.Background(), "<user-id>",[]string{"appId2"})
+
+// Manage the tenant a user last selected in each application. When the project's
+// restoreLastTenant setting is on, that tenant is selected again at the user's next
+// sign-in to the application when no tenant is specified.
+lastTenants, err := descopeClient.Management.User().ListLastTenants(context.Background(), "desmond@descope.com")
+for _, lastTenant := range lastTenants {
+    // Do something with lastTenant.AppID, lastTenant.TenantID and lastTenant.ModifiedTime
+}
+// The user must be a member of the tenant
+err = descopeClient.Management.User().SetLastTenant(context.Background(), "desmond@descope.com", "appId1", "tenantId1")
+err = descopeClient.Management.User().DeleteLastTenant(context.Background(), "desmond@descope.com", "appId1")
+// Pass an empty application ID to delete the user's values for all applications
+err = descopeClient.Management.User().DeleteLastTenant(context.Background(), "desmond@descope.com", "")
 
 // User deletion cannot be undone. Use carefully.
 err := descopeClient.Management.User().Delete(context.Background(), "desmond@descope.com")

@@ -73,6 +73,22 @@ type UserPasskey struct {
 	CreatedTime time.Time `json:"createdTime,omitempty"`
 }
 
+// UserLastTenant is the tenant a user last selected in an application. When the project's
+// restoreLastTenant setting is on, this tenant is selected again at the user's next sign-in
+// to that application when no tenant is specified.
+type UserLastTenant struct {
+	AppID        string    `json:"appId,omitempty"`
+	TenantID     string    `json:"tenantId,omitempty"`
+	ModifiedTime time.Time `json:"modifiedTime,omitempty"`
+}
+
+// SelectTenantOptions are optional parameters for selecting a tenant.
+type SelectTenantOptions struct {
+	// SSOAppID is the application the selection is remembered for when the project's
+	// restoreLastTenant setting is on. Without it, the selection is not remembered.
+	SSOAppID string `json:"ssoAppId,omitempty"`
+}
+
 type WebAuthnTransactionResponse struct {
 	TransactionID string `json:"transactionId,omitempty"`
 	Options       string `json:"options,omitempty"`
@@ -435,12 +451,48 @@ const (
 )
 
 type Token struct {
-	RefreshExpiration int64          `json:"refreshExpiration,omitempty"`
-	Expiration        int64          `json:"expiration,omitempty"`
-	JWT               string         `json:"jwt,omitempty"`
-	ID                string         `json:"id,omitempty"`
-	ProjectID         string         `json:"projectId,omitempty"`
-	Claims            map[string]any `json:"claims,omitempty"`
+	RefreshExpiration int64  `json:"refreshExpiration,omitempty"`
+	Expiration        int64  `json:"expiration,omitempty"`
+	JWT               string `json:"jwt,omitempty"`
+	ID                string `json:"id,omitempty"`
+	ProjectID         string `json:"projectId,omitempty"`
+	// Audience holds the values of the token's aud claim, which is not part of Claims.
+	Audience []string       `json:"audience,omitempty"`
+	Claims   map[string]any `json:"claims,omitempty"`
+}
+
+// SessionValidationOptions holds the options of a session validation or refresh call.
+// Build it with SessionValidationOption functions such as WithAudience.
+type SessionValidationOptions struct {
+	// Audience holds the audience values the caller accepts.
+	Audience []string
+	// AudienceSet is true when WithAudience was passed, also with no values.
+	AudienceSet bool
+}
+
+// SessionValidationOption is an option of the session validation and refresh functions.
+type SessionValidationOption func(*SessionValidationOptions)
+
+// WithAudience makes a session validation or refresh fail unless the aud claim of the session
+// token holds at least one of the given values. It replaces the audience set in the client
+// Config for this call. Passing no value, or only empty values, fails the call, so a missing
+// setting never turns the check off.
+func WithAudience(audience ...string) SessionValidationOption {
+	return func(o *SessionValidationOptions) {
+		o.Audience = audience
+		o.AudienceSet = true
+	}
+}
+
+// NewSessionValidationOptions applies the given options in order.
+func NewSessionValidationOptions(options ...SessionValidationOption) *SessionValidationOptions {
+	o := &SessionValidationOptions{}
+	for _, option := range options {
+		if option != nil {
+			option(o)
+		}
+	}
+	return o
 }
 
 // GetDPoPThumbprint returns the cnf.jkt claim from the token, or empty string if absent.
@@ -568,6 +620,7 @@ type LoginOptions struct {
 	TemplateID               string            `json:"templateId,omitempty"`      // for overriding the default messaging template
 	TemplateOptions          map[string]string `json:"templateOptions,omitempty"` // for providing messaging template options (templates that are being sent via email / text message)
 	TenantID                 string            `json:"tenantId,omitempty"`        // for associating the authentication with a specific tenant
+	SSOAppID                 string            `json:"ssoAppId,omitempty"`        // the federated application the user signs in to; with the project's restoreLastTenant setting on, the session gets the tenant the user last selected in that application
 }
 
 func (lo *LoginOptions) IsJWTRequired() bool {
@@ -676,11 +729,13 @@ func NewToken(JWT string, token jwt.Token) *Token {
 		}
 	}
 	expiration, _ := token.Expiration()
+	audience, _ := token.Audience()
 	return &Token{
 		JWT:        JWT,
 		ID:         sub,
 		ProjectID:  projectID,
 		Expiration: expiration.Unix(),
+		Audience:   audience,
 		Claims:     claims,
 	}
 }
