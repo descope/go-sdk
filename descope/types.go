@@ -1702,6 +1702,9 @@ type UserSearchOptions struct {
 	// TempLockReasons returns users currently temporarily locked (tempLockExpiration > now) with one of
 	// these lock reasons: password, recovery_codes, security_questions (TOTP has no temporary lock)
 	TempLockReasons []string
+	// StatusTenantID makes Statuses, and sorting by status, use each user's status in this tenant instead of
+	// the project status. It does not filter by tenant: also set TenantIDs to return only the tenant's users.
+	StatusTenantID string
 }
 
 type UserSearchSort struct {
