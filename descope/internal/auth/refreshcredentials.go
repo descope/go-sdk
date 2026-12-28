@@ -9,7 +9,7 @@ import (
 	"github.com/descope/go-sdk/descope/api"
 )
 
-// Sent by a browser that could not renew its device proof.
+// Sent by a browser that could not renew its device proof. It never replaces the proof. Per the DBSC protocol:
 // https://w3c.github.io/webappsec-dbsc/#header-secure-session-skipped
 const secureSessionSkippedHeaderName = "Secure-Session-Skipped"
 
