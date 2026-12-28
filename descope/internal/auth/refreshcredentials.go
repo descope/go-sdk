@@ -13,7 +13,8 @@ import (
 // https://w3c.github.io/webappsec-dbsc/#header-secure-session-skipped
 const secureSessionSkippedHeaderName = "Secure-Session-Skipped"
 
-// refreshCredentials is a refresh token, with the browser's proof that it holds the device the token is bound to.
+// refreshCredentials is a refresh token, with the browser's optional proof that it holds the device the token is bound to,
+// per the DBSC protocol: https://developer.chrome.com/docs/web-platform/device-bound-session-credentials
 // Descope rejects a bound refresh token that comes without its proof.
 type refreshCredentials struct {
 	refreshToken       string
