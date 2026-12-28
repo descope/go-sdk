@@ -1049,6 +1049,44 @@ func TestUserLoadTenantStatus(t *testing.T) {
 	assert.Empty(t, res.UserTenants[1].Status)
 }
 
+func TestUserLoadParsesRoleIds(t *testing.T) {
+	response := map[string]any{
+		"user": map[string]any{
+			"email":   "a@b.c",
+			"roleIds": []string{"gid1"},
+			"userTenants": []map[string]any{
+				{"tenantId": "t1", "roleNames": []string{"role1"}, "roleIds": []string{"rid1"}},
+			},
+		}}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(_ *http.Request) {}, response))
+	res, err := m.User().Load(context.Background(), "abc")
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	require.EqualValues(t, []string{"gid1"}, res.RoleIDs)
+	require.Len(t, res.UserTenants, 1)
+	require.EqualValues(t, []string{"rid1"}, res.UserTenants[0].RoleIDs)
+}
+
+func TestSearchAllUsersParsesRoleIds(t *testing.T) {
+	response := map[string]any{
+		"users": []map[string]any{{
+			"email":   "a@b.c",
+			"roleIds": []string{"gid1"},
+			"userTenants": []map[string]any{
+				{"tenantId": "t1", "roleNames": []string{"role1"}, "roleIds": []string{"rid1"}},
+			},
+		}},
+		"total": 1,
+	}
+	m := newTestMgmt(nil, helpers.DoOkWithBody(func(_ *http.Request) {}, response))
+	res, _, err := m.User().SearchAll(context.Background(), &descope.UserSearchOptions{})
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	require.EqualValues(t, []string{"gid1"}, res[0].RoleIDs)
+	require.Len(t, res[0].UserTenants, 1)
+	require.EqualValues(t, []string{"rid1"}, res[0].UserTenants[0].RoleIDs)
+}
+
 func TestUsersLoad(t *testing.T) {
 	response := map[string]any{
 		"users": []map[string]any{{
@@ -1361,6 +1399,7 @@ func TestSearchAllUsersSuccess(t *testing.T) {
 		require.EqualValues(t, map[string]any{"tenant2": map[string]any{"values": []any{"name1", "name2"}}}, req["tenantRoleNames"])
 		require.EqualValues(t, []any{"password", "totp"}, req["lockReasons"])
 		require.EqualValues(t, []any{"recovery_codes"}, req["tempLockReasons"])
+		require.Equal(t, "t1", req["statusTenantId"])
 	}, response))
 	res, total, err := m.User().SearchAll(context.Background(), &descope.UserSearchOptions{
 		Statuses:         []descope.UserStatus{descope.UserStatusDisabled},
@@ -1379,6 +1418,7 @@ func TestSearchAllUsersSuccess(t *testing.T) {
 		TenantRoleNames: map[string]*descope.RoleList{"tenant2": {Values: []string{"name1", "name2"}}},
 		LockReasons:     []string{"password", "totp"},
 		TempLockReasons: []string{"recovery_codes"},
+		StatusTenantID:  "t1",
 	})
 	require.NoError(t, err)
 	require.NotNil(t, res)
@@ -1399,6 +1439,7 @@ func TestSearchAllUsersOmitsUnsetLockFilters(t *testing.T) {
 		require.NoError(t, helpers.ReadBody(r, &req))
 		require.NotContains(t, req, "lockReasons")
 		require.NotContains(t, req, "tempLockReasons")
+		require.NotContains(t, req, "statusTenantId")
 	}, map[string]any{"users": []map[string]any{{"email": "a@b.c"}}, "total": 1}))
 	res, _, err := m.User().SearchAll(context.Background(), &descope.UserSearchOptions{})
 	require.NoError(t, err)

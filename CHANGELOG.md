@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.46.0](https://github.com/descope/go-sdk/compare/v1.45.0...v1.46.0) (2026-12-28)
+
+
+### Features
+
+* **types:** add roleIds to user response ([#783](https://github.com/descope/go-sdk/issues/783)) ([f47540a](https://github.com/descope/go-sdk/commit/f47540ae69a2daf943b963a9f31ba772eb83a5f5))
+
+## [1.45.0](https://github.com/descope/go-sdk/compare/v1.44.0...v1.45.0) (2026-12-27)
+
+
+### Features
+
+* **mgmt:** manage the tenant a user last selected per application ([#986](https://github.com/descope/go-sdk/issues/986)) ([8d6f2f1](https://github.com/descope/go-sdk/commit/8d6f2f129d3805a477813f5e81a3203ab92bab2e))
+* **mgmt:** search users by their status in a tenant ([#991](https://github.com/descope/go-sdk/issues/991)) ([1c0b94d](https://github.com/descope/go-sdk/commit/1c0b94d3eb0c67084f43965fe4f04f7892f68c5f))
+* validate the audience of a session token ([#988](https://github.com/descope/go-sdk/issues/988)) ([8a3ec10](https://github.com/descope/go-sdk/commit/8a3ec1029b9674a8f85bc00bcb6c42ea31ec27a4))
+
 ## [1.44.0](https://github.com/descope/go-sdk/compare/v1.43.1...v1.44.0) (2026-12-22)
 
 

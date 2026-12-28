@@ -896,6 +896,7 @@ type UserResponse struct {
 	VerifiedEmail    bool                            `json:"verifiedEmail,omitempty"`
 	VerifiedPhone    bool                            `json:"verifiedPhone,omitempty"`
 	RoleNames        []string                        `json:"roleNames,omitempty"`
+	RoleIDs          []string                        `json:"roleIds,omitempty"`
 	UserTenants      []*UserResponseAssociatedTenant `json:"userTenants,omitempty"`
 	Status           string                          `json:"status,omitempty"`
 	Picture          string                          `json:"picture,omitempty"`
@@ -1076,6 +1077,7 @@ type AssociatedTenant struct {
 type UserResponseAssociatedTenant struct {
 	AssociatedTenant `json:",inline"`
 	Permissions      []string `json:"permissions,omitempty"`
+	RoleIDs          []string `json:"roleIds,omitempty"`
 	// The user's status in this tenant: "disabled" when the user is disabled in it, empty otherwise
 	Status string `json:"status,omitempty"`
 }
@@ -1702,6 +1704,9 @@ type UserSearchOptions struct {
 	// TempLockReasons returns users currently temporarily locked (tempLockExpiration > now) with one of
 	// these lock reasons: password, recovery_codes, security_questions (TOTP has no temporary lock)
 	TempLockReasons []string
+	// StatusTenantID makes Statuses, and sorting by status, use each user's status in this tenant instead of
+	// the project status. It does not filter by tenant: also set TenantIDs to return only the tenant's users.
+	StatusTenantID string
 }
 
 type UserSearchSort struct {
