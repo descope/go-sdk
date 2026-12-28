@@ -253,7 +253,7 @@ func (auth *authenticationService) logout(request *http.Request, w http.Response
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refresh := auth.requestCredentials(request)
+	_, refresh := auth.provideTokens(request)
 	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
@@ -331,7 +331,7 @@ func (auth *authenticationService) logoutAll(request *http.Request, w http.Respo
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refresh := auth.requestCredentials(request)
+	_, refresh := auth.provideTokens(request)
 	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
@@ -403,7 +403,7 @@ func (auth *authenticationService) Me(request *http.Request) (*descope.UserRespo
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refresh := auth.requestCredentials(request)
+	_, refresh := auth.provideTokens(request)
 	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
@@ -431,7 +431,7 @@ func (auth *authenticationService) MyTenants(ctx context.Context, request *http.
 		return nil, utils.NewInvalidArgumentError("Only one of dct or tenant ids should be provided")
 	}
 
-	_, refresh := auth.requestCredentials(request)
+	_, refresh := auth.provideTokens(request)
 	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
@@ -461,7 +461,7 @@ func (auth *authenticationService) History(request *http.Request) ([]*descope.Us
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refresh := auth.requestCredentials(request)
+	_, refresh := auth.provideTokens(request)
 	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
@@ -490,7 +490,7 @@ func (auth *authenticationService) ValidateSessionWithRequest(request *http.Requ
 	if err != nil {
 		return false, nil, err
 	}
-	sessionToken, _ := auth.requestCredentials(request)
+	sessionToken, _ := auth.provideTokens(request)
 	if sessionToken == "" {
 		return false, nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain session token")
 	}
@@ -616,7 +616,7 @@ func (auth *authenticationService) RefreshSessionWithRequest(request *http.Reque
 	if err != nil {
 		return false, nil, err
 	}
-	_, refresh := auth.requestCredentials(request)
+	_, refresh := auth.provideTokens(request)
 	if refresh.refreshToken == "" {
 		return false, nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain refresh token")
 	}
@@ -699,7 +699,7 @@ func (auth *authenticationService) ValidateAndRefreshSessionWithRequest(request 
 	if request == nil {
 		return false, nil, utils.NewInvalidArgumentError("request")
 	}
-	sessionToken, refresh := auth.requestCredentials(request)
+	sessionToken, refresh := auth.provideTokens(request)
 	valid, token, err := auth.validateAndRefreshSessionWithTokens(request.Context(), sessionToken, refresh, w, options)
 	if valid { // refresh-only too: a refreshed DPoP-bound session still needs a proof
 		if dpopErr := enforceDPoPIfNeeded(request, sessionToken, token, auth.dpopJTIStore); dpopErr != nil {
@@ -844,7 +844,7 @@ func (auth *authenticationService) SelectTenantWithRequest(ctx context.Context, 
 	if request == nil {
 		return nil, utils.NewInvalidArgumentError("request")
 	}
-	_, refresh := auth.requestCredentials(request)
+	_, refresh := auth.provideTokens(request)
 	if refresh.refreshToken == "" {
 		return nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain refresh token")
 	}
@@ -1157,7 +1157,7 @@ func (auth *authenticationsBase) dropMLDSASessionCookie(ck *http.Cookie) {
 }
 
 func (auth *authenticationsBase) getValidRefreshToken(r *http.Request) (refreshCredentials, error) {
-	_, refresh := auth.requestCredentials(r)
+	_, refresh := auth.provideTokens(r)
 	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return refreshCredentials{}, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")

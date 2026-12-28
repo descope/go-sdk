@@ -22,8 +22,8 @@ type refreshCredentials struct {
 	deviceProofSkipped string
 }
 
-// requestCredentials returns the session token and the refresh credentials of the request.
-func (auth *authenticationsBase) requestCredentials(r *http.Request) (string, refreshCredentials) {
+// provideTokens returns the session token and the refresh credentials of the request.
+func (auth *authenticationsBase) provideTokens(r *http.Request) (string, refreshCredentials) {
 	sessionToken, refreshToken := auth.requestTokensProvider.ProvideTokens(r)
 	refresh := refreshCredentials{refreshToken: refreshToken}
 	if r == nil {
