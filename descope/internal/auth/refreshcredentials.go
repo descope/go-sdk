@@ -53,6 +53,7 @@ func (refresh refreshCredentials) addDeviceProof(options *api.HTTPRequest) *api.
 	options.Cookies = refresh.deviceProofCookies
 	if refresh.deviceProofSkipped != "" {
 		options.Headers = map[string]string{secureSessionSkippedHeaderName: refresh.deviceProofSkipped}
+		options.NoRetry = true // only the browser can renew the proof
 	}
 	return options
 }

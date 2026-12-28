@@ -181,3 +181,21 @@ func TestDeviceBindingWithoutRefreshToken(t *testing.T) {
 	assert.NotContains(t, sent.Header, "Cookie")
 	assert.NotContains(t, sent.Header, secureSessionSkippedHeaderName)
 }
+
+// The browser has to renew the proof first, so sending the same request again only makes the user wait
+func TestDeviceBindingSkippedNotRetried(t *testing.T) {
+	r := &http.Request{Header: http.Header{}}
+	r.AddCookie(&http.Cookie{Name: descope.RefreshCookieName, Value: jwtRTokenValid})
+	r.Header.Set(secureSessionSkippedHeaderName, "unreachable")
+	calls := 0
+	a, err := newTestAuth(nil, func(_ *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+	})
+	require.NoError(t, err)
+
+	_, _, err = a.RefreshSessionWithRequest(r, nil)
+
+	require.Error(t, err)
+	assert.Equal(t, 1, calls)
+}

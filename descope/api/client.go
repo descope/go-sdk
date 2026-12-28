@@ -2289,6 +2289,8 @@ type HTTPRequest struct {
 	Cookies     []*http.Cookie
 	// OmitManagementKey drops Conf.ManagementKey from the bearer (used by the access key exchange)
 	OmitManagementKey bool
+	// NoRetry returns an unavailable response as is, for requests that would fail again
+	NoRetry bool
 }
 
 func baseURLForProjectID(projectID string) string {
@@ -2533,7 +2535,7 @@ func (c *Client) DoRequest(ctx context.Context, method, uriPath string, body io.
 
 	// Retry on specific status codes with configured delays
 	for _, delay := range retryDelays {
-		if !retryableStatusCodes[response.StatusCode] {
+		if options.NoRetry || !retryableStatusCodes[response.StatusCode] {
 			break
 		}
 		if response.Body != nil {
