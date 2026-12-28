@@ -33,11 +33,11 @@ func (auth *totp) UpdateUser(ctx context.Context, loginID string, r *http.Reques
 	if loginID == "" {
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
-	ctx, pswd, err := auth.getValidRefreshToken(ctx, r)
+	refresh, err := auth.getValidRefreshCredentials(r)
 	if err != nil {
 		return nil, err
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeUpdateTOTPURL(), newSignUPTOTPRequestBody(loginID, nil), nil, pswd)
+	httpResponse, err := auth.postWithRefresh(ctx, composeUpdateTOTPURL(), newSignUPTOTPRequestBody(loginID, nil), nil, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -53,16 +53,16 @@ func (auth *totp) SignInCode(ctx context.Context, loginID string, code string, r
 	if loginID == "" {
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
-	var pswd string
+	var refresh refreshCredentials
 	var err error
 	if loginOptions.IsJWTRequired() {
-		ctx, pswd, err = auth.getValidRefreshToken(ctx, r)
+		refresh, err = auth.getValidRefreshCredentials(r)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeVerifyTOTPCodeURL(), newAuthenticationVerifyTOTPRequestBody(loginID, code, loginOptions), nil, pswd)
+	httpResponse, err := auth.postWithRefresh(ctx, composeVerifyTOTPCodeURL(), newAuthenticationVerifyTOTPRequestBody(loginID, code, loginOptions), nil, refresh)
 	if err != nil {
 		return nil, err
 	}

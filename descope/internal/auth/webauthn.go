@@ -48,16 +48,16 @@ func (auth *webAuthn) SignInStart(ctx context.Context, loginID string, origin st
 	if loginID == "" {
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
-	var pswd string
+	var refresh refreshCredentials
 	var err error
 	if loginOptions.IsJWTRequired() {
-		ctx, pswd, err = auth.getValidRefreshToken(ctx, r)
+		refresh, err = auth.getValidRefreshCredentials(r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
 	}
 
-	res, err := auth.client.DoPostRequest(ctx, api.Routes.WebAuthnSignInStart(), authenticationWebAuthnSignInRequestBody{LoginID: loginID, Origin: origin, LoginOptions: loginOptions}, nil, pswd)
+	res, err := auth.postWithRefresh(ctx, api.Routes.WebAuthnSignInStart(), authenticationWebAuthnSignInRequestBody{LoginID: loginID, Origin: origin, LoginOptions: loginOptions}, nil, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func (auth *webAuthn) UpdateUserDeviceStart(ctx context.Context, loginID string,
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
 
-	ctx, pswd, err := auth.getValidRefreshToken(ctx, r)
+	refresh, err := auth.getValidRefreshCredentials(r)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (auth *webAuthn) UpdateUserDeviceStart(ctx context.Context, loginID string,
 	if len(mfa) > 0 {
 		mfaVal = mfa[0]
 	}
-	res, err := auth.client.DoPostRequest(ctx, api.Routes.WebAuthnUpdateUserDeviceStart(), authenticationWebAuthnAddDeviceRequestBody{LoginID: loginID, Origin: origin, MFA: mfaVal}, nil, pswd)
+	res, err := auth.postWithRefresh(ctx, api.Routes.WebAuthnUpdateUserDeviceStart(), authenticationWebAuthnAddDeviceRequestBody{LoginID: loginID, Origin: origin, MFA: mfaVal}, nil, refresh)
 	if err != nil {
 		return nil, err
 	}

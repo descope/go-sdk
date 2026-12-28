@@ -2509,7 +2509,6 @@ func (c *Client) DoRequest(ctx context.Context, method, uriPath string, body io.
 
 		if ctx != nil {
 			req = req.WithContext(ctx)
-			utils.AddDeviceBinding(ctx, req)
 		}
 		return req, nil
 	}

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/descope/go-sdk/descope"
-	"github.com/descope/go-sdk/descope/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -141,13 +140,13 @@ func TestDeviceBindingForwarded(t *testing.T) {
 			r.AddCookie(&http.Cookie{Name: descope.DeviceBoundRefreshCookieName + "-custom", Value: "2.def"}) // project with a custom refresh cookie name
 			r.AddCookie(&http.Cookie{Name: descope.DeviceBoundRefreshCookieName + "X", Value: "x"})           // only the prefix matches
 			r.AddCookie(&http.Cookie{Name: "app", Value: "secret"})
-			r.Header.Set(utils.SecureSessionSkippedHeaderName, "unreachable")
+			r.Header.Set(secureSessionSkippedHeaderName, "unreachable")
 			r.Header.Set("X-App", "secret")
 
 			sent := runRequestCall(t, call, r)
 
 			assert.Equal(t, descope.DeviceBoundRefreshCookieName+"=1.abc; "+descope.DeviceBoundRefreshCookieName+"-custom=2.def", sent.Header.Get("Cookie"))
-			assert.Equal(t, []string{"unreachable"}, sent.Header.Values(utils.SecureSessionSkippedHeaderName))
+			assert.Equal(t, []string{"unreachable"}, sent.Header.Values(secureSessionSkippedHeaderName))
 			assert.Empty(t, sent.Header.Get("X-App"))
 		})
 	}
@@ -162,7 +161,7 @@ func TestDeviceBindingAbsent(t *testing.T) {
 			sent := runRequestCall(t, call, r)
 
 			assert.NotContains(t, sent.Header, "Cookie")
-			assert.NotContains(t, sent.Header, utils.SecureSessionSkippedHeaderName)
+			assert.NotContains(t, sent.Header, secureSessionSkippedHeaderName)
 		})
 	}
 }
@@ -172,7 +171,7 @@ func TestDeviceBindingWithoutRefreshToken(t *testing.T) {
 	r := &http.Request{Header: http.Header{}}
 	r.AddCookie(&http.Cookie{Name: descope.RefreshCookieName, Value: jwtRTokenValid})
 	r.AddCookie(&http.Cookie{Name: descope.DeviceBoundRefreshCookieName, Value: "leftover"})
-	r.Header.Set(utils.SecureSessionSkippedHeaderName, "unreachable")
+	r.Header.Set(secureSessionSkippedHeaderName, "unreachable")
 
 	sent := runRequestCall(t, func(a *authenticationService, r *http.Request) error {
 		_, err := a.OTP().SignIn(context.Background(), descope.MethodEmail, "a@b.com", r, nil)
@@ -180,5 +179,5 @@ func TestDeviceBindingWithoutRefreshToken(t *testing.T) {
 	}, r)
 
 	assert.NotContains(t, sent.Header, "Cookie")
-	assert.NotContains(t, sent.Header, utils.SecureSessionSkippedHeaderName)
+	assert.NotContains(t, sent.Header, secureSessionSkippedHeaderName)
 }

@@ -28,14 +28,14 @@ func (auth *saml) Start(ctx context.Context, tenant string, redirectURL string, 
 	if len(redirectURL) > 0 {
 		m["redirectURL"] = redirectURL
 	}
-	var pswd string
+	var refresh refreshCredentials
 	if loginOptions.IsJWTRequired() {
-		ctx, pswd, err = auth.getValidRefreshToken(ctx, r)
+		refresh, err = auth.getValidRefreshCredentials(r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeSAMLStartURL(), loginOptions, &api.HTTPRequest{QueryParams: m}, pswd)
+	httpResponse, err := auth.postWithRefresh(ctx, composeSAMLStartURL(), loginOptions, &api.HTTPRequest{QueryParams: m}, refresh)
 	if err != nil {
 		return
 	}
