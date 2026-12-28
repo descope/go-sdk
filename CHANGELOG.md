@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.46.0](https://github.com/descope/go-sdk/compare/v1.45.0...v1.46.0) (2026-12-28)
+
+
+### Features
+
+* **types:** add roleIds to user response ([#783](https://github.com/descope/go-sdk/issues/783)) ([f47540a](https://github.com/descope/go-sdk/commit/f47540ae69a2daf943b963a9f31ba772eb83a5f5))
+
 ## [1.45.0](https://github.com/descope/go-sdk/compare/v1.44.0...v1.45.0) (2026-12-27)
 
 
