@@ -40,7 +40,7 @@ func (auth *sso) Start(ctx context.Context, tenant string, redirectURL string, p
 
 	var refresh refreshCredentials
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}

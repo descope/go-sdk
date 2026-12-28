@@ -51,7 +51,7 @@ func (auth *webAuthn) SignInStart(ctx context.Context, loginID string, origin st
 	var refresh refreshCredentials
 	var err error
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
@@ -100,7 +100,7 @@ func (auth *webAuthn) UpdateUserDeviceStart(ctx context.Context, loginID string,
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
 
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return nil, err
 	}

@@ -16,7 +16,7 @@ func (auth *notp) SignIn(ctx context.Context, loginID string, r *http.Request, l
 	var refresh refreshCredentials
 	var err error
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
@@ -72,7 +72,7 @@ func (auth *notp) UpdateUser(ctx context.Context, loginID, phone string, updateO
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
 
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return nil, err
 	}

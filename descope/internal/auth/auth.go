@@ -1156,7 +1156,7 @@ func (auth *authenticationsBase) dropMLDSASessionCookie(ck *http.Cookie) {
 	}
 }
 
-func (auth *authenticationsBase) getValidRefreshCredentials(r *http.Request) (refreshCredentials, error) {
+func (auth *authenticationsBase) getValidRefreshToken(r *http.Request) (refreshCredentials, error) {
 	_, refresh := auth.requestCredentials(r)
 	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")

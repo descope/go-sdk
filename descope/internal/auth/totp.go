@@ -33,7 +33,7 @@ func (auth *totp) UpdateUser(ctx context.Context, loginID string, r *http.Reques
 	if loginID == "" {
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (auth *totp) SignInCode(ctx context.Context, loginID string, code string, r
 	var refresh refreshCredentials
 	var err error
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return nil, err
 		}

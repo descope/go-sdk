@@ -23,7 +23,7 @@ func (auth *oauth) startAuth(ctx context.Context, provider descope.OAuthProvider
 	m := generateOAuthRequestParams(ctx, provider, redirectURL, loginHint)
 	var refresh refreshCredentials
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
@@ -37,7 +37,7 @@ func (auth *oauth) startUpdate(ctx context.Context, provider descope.OAuthProvid
 	if allowAllMerge {
 		m["allowAllMerge"] = strconv.FormatBool(allowAllMerge)
 	}
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return "", descope.ErrRefreshToken
 	}

@@ -19,7 +19,7 @@ func (auth *enchantedLink) SignIn(ctx context.Context, loginID, URI string, r *h
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
@@ -95,7 +95,7 @@ func (auth *enchantedLink) UpdateUserEmail(ctx context.Context, loginID, email, 
 	if !emailRegex.MatchString(email) {
 		return nil, utils.NewInvalidArgumentError("email")
 	}
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (auth *enchantedLink) SignInWithPhone(ctx context.Context, phone, URI strin
 		return nil, utils.NewInvalidArgumentError("phone")
 	}
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
@@ -175,7 +175,7 @@ func (auth *enchantedLink) UpdateUserPhone(ctx context.Context, loginID, phone, 
 	if !phoneRegex.MatchString(phone) {
 		return nil, utils.NewInvalidArgumentError("phone")
 	}
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return nil, err
 	}

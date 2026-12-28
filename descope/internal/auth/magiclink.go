@@ -20,7 +20,7 @@ func (auth *magicLink) SignIn(ctx context.Context, method descope.DeliveryMethod
 		return "", utils.NewInvalidArgumentError("loginID")
 	}
 	if loginOptions.IsJWTRequired() {
-		refresh, err = auth.getValidRefreshCredentials(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
@@ -82,7 +82,7 @@ func (auth *magicLink) UpdateUserEmail(ctx context.Context, loginID, email, URI 
 	if !emailRegex.MatchString(email) {
 		return "", utils.NewInvalidArgumentError("email")
 	}
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return "", err
 	}
@@ -108,7 +108,7 @@ func (auth *magicLink) UpdateUserPhone(ctx context.Context, method descope.Deliv
 	if method != descope.MethodSMS && method != descope.MethodWhatsApp {
 		return "", utils.NewInvalidArgumentError("method")
 	}
-	refresh, err := auth.getValidRefreshCredentials(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return "", err
 	}
