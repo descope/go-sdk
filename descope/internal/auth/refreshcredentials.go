@@ -42,8 +42,8 @@ func (auth *authenticationsBase) postWithRefresh(ctx context.Context, uri string
 	return auth.client.DoPostRequest(ctx, uri, body, refresh.addDeviceProof(options), api.RawCredential(refresh.refreshToken))
 }
 
-func (auth *authenticationsBase) getWithRefresh(ctx context.Context, uri string, refresh refreshCredentials) (*api.HTTPResponse, error) {
-	return auth.client.DoGetRequest(ctx, uri, refresh.addDeviceProof(nil), api.RawCredential(refresh.refreshToken))
+func (auth *authenticationsBase) getWithRefresh(ctx context.Context, uri string, options *api.HTTPRequest, refresh refreshCredentials) (*api.HTTPResponse, error) {
+	return auth.client.DoGetRequest(ctx, uri, refresh.addDeviceProof(options), api.RawCredential(refresh.refreshToken))
 }
 
 func (refresh refreshCredentials) addDeviceProof(options *api.HTTPRequest) *api.HTTPRequest {

@@ -266,7 +266,7 @@ func (auth *authenticationService) logout(request *http.Request, w http.Response
 	}
 
 	// nil options send no body, as before options existed
-	httpResponse, err := auth.postWithRefresh(request.Context(), api.Routes.Logout(), options, nil, refresh)
+	httpResponse, err := auth.postWithRefresh(request.Context(), api.Routes.Logout(), options, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +344,7 @@ func (auth *authenticationService) logoutAll(request *http.Request, w http.Respo
 	}
 
 	// nil options send no body, as before options existed
-	httpResponse, err := auth.postWithRefresh(request.Context(), api.Routes.LogoutAll(), options, nil, refresh)
+	httpResponse, err := auth.postWithRefresh(request.Context(), api.Routes.LogoutAll(), options, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +415,7 @@ func (auth *authenticationService) Me(request *http.Request) (*descope.UserRespo
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.getWithRefresh(request.Context(), api.Routes.Me(), refresh)
+	httpResponse, err := auth.getWithRefresh(request.Context(), api.Routes.Me(), &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +443,7 @@ func (auth *authenticationService) MyTenants(ctx context.Context, request *http.
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.MeTenants(), map[string]any{"dct": dct, "ids": tenantIDs}, nil, refresh)
+	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.MeTenants(), map[string]any{"dct": dct, "ids": tenantIDs}, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -473,7 +473,7 @@ func (auth *authenticationService) History(request *http.Request) ([]*descope.Us
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.getWithRefresh(request.Context(), api.Routes.History(), refresh)
+	httpResponse, err := auth.getWithRefresh(request.Context(), api.Routes.History(), &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -671,7 +671,7 @@ func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refre
 		return nil, err
 	}
 
-	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.RefreshToken(), nil, nil, refresh)
+	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.RefreshToken(), nil, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -871,7 +871,7 @@ func (auth *authenticationService) selectTenant(ctx context.Context, tenantID st
 		}
 	}
 
-	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.SelectTenant(), body, nil, refresh)
+	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.SelectTenant(), body, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
