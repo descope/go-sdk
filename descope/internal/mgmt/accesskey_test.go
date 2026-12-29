@@ -117,9 +117,10 @@ func TestAccessKeyCreateWithResourceError(t *testing.T) {
 func TestAccessKeyLoadSuccess(t *testing.T) {
 	response := map[string]any{
 		"key": map[string]any{
-			"id":          "ak1",
-			"name":        "abc",
-			"description": "a123f",
+			"id":           "ak1",
+			"name":         "abc",
+			"description":  "a123f",
+			"lastUsedTime": 1798452611,
 		}}
 	mgmt := newTestMgmt(nil, helpers.DoOkWithBody(func(r *http.Request) {
 		require.Equal(t, r.Header.Get("Authorization"), "Bearer a:key")
@@ -131,6 +132,7 @@ func TestAccessKeyLoadSuccess(t *testing.T) {
 	require.NotNil(t, res)
 	require.Equal(t, "abc", res.Name)
 	require.Equal(t, "a123f", res.Description)
+	require.EqualValues(t, 1798452611, res.LastUsedTime)
 }
 
 func TestAccessKeyLoadBadInput(t *testing.T) {
@@ -165,6 +167,7 @@ func TestSearchAllAccessKeysSuccess(t *testing.T) {
 	require.NotNil(t, res)
 	require.Len(t, res, 1)
 	require.Equal(t, "ak1", res[0].ID)
+	require.Zero(t, res[0].LastUsedTime)
 }
 
 func TestSearchAllAccessKeysError(t *testing.T) {

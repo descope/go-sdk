@@ -1024,6 +1024,9 @@ type AccessKeyResponse struct {
 	CustomAttributes map[string]any      `json:"customAttributes,omitempty"`
 	// Resource is set when the access key is bound to a resource
 	Resource *AccessKeyResource `json:"resource,omitempty"`
+	// LastUsedTime is when the access key was last used, in epoch seconds. It can be behind by about 15 minutes.
+	// 0 means that no use was recorded.
+	LastUsedTime int32 `json:"lastUsedTime,omitempty"`
 }
 
 // AccessKeyResource binds an access key to one resource and a selection of the resource's permission scopes.
