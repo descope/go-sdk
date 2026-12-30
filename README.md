@@ -136,20 +136,21 @@ These sections show how to use the SDK to perform API management functions. Befo
 6. [Manage Permissions](#manage-permissions)
 7. [Manage Roles](#manage-roles)
 8. [Query SSO Groups](#query-sso-groups)
-9. [Manage Flows](#manage-flows)
-10. [Manage JWTs](#manage-jwts)
-11. [Impersonate](#impersonate)
-12. [Audit](#audit)
-13. [Embedded Links](#embedded-links)
-14. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
-15. [Manage Project](#manage-project)
-16. [Manage SSO Applications](#manage-sso-applications)
-17. [Manage Lists](#manage-lists)
-18. [Manage Management Keys](#manage-management-keys)
-19. [Manage Descopers](#manage-descopers)
-20. [Manage Engines](#manage-engines)
-21. [Manage JWT Templates](#manage-jwt-templates)
-22. [Manage Families](#manage-families)
+9. [Manage Custom Groups](#manage-custom-groups)
+10. [Manage Flows](#manage-flows)
+11. [Manage JWTs](#manage-jwts)
+12. [Impersonate](#impersonate)
+13. [Audit](#audit)
+14. [Embedded Links](#embedded-links)
+15. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
+16. [Manage Project](#manage-project)
+17. [Manage SSO Applications](#manage-sso-applications)
+18. [Manage Lists](#manage-lists)
+19. [Manage Management Keys](#manage-management-keys)
+20. [Manage Descopers](#manage-descopers)
+21. [Manage Engines](#manage-engines)
+22. [Manage JWT Templates](#manage-jwt-templates)
+23. [Manage Families](#manage-families)
 
 If you wish to run any of our code samples and play with them, check out our [Code Examples](#code-examples) section.
 
@@ -1793,6 +1794,72 @@ if err == nil {
     }
 }
 ```
+
+These functions also return the custom groups of the tenant (see [Manage Custom Groups](#manage-custom-groups)), which have their `Source` set to `custom`.
+
+### Manage Custom Groups
+
+Custom groups are tenant groups that are managed only through Descope: unlike SSO groups, they are never changed by the identity provider. Every member of a custom group has the roles of the group in the group's tenant, for as long as they are a member.
+
+You can create, update, delete or import custom groups, and change their members and roles:
+
+```go
+// Create a custom group in a tenant. Only the name is required, and it must be unique among the custom groups of the tenant.
+// The members are given by user IDs and/or login IDs, and must already be members of the tenant.
+group, err := descopeClient.Management.Group().Create(context.Background(), "tenant-id", &descope.GroupRequest{
+    Name:        "Engineering",
+    Description: "Optional description of the group.",
+    RoleNames:   []string{"Editor"},
+    UserIDs:     []string{"user-id-1"},
+    LoginIDs:    []string{"login-id-2"},
+    FGARelations: []*descope.FGAGroupMappingRelation{
+        {Resource: "doc1", RelationDefinition: "viewer", Namespace: "doc"},
+    },
+})
+if err == nil {
+    fmt.Println(group.ID)
+}
+
+// Update will override the name, description, roles and FGA relations as is. Use carefully.
+// It does not change the members of the group.
+group, err = descopeClient.Management.Group().Update(context.Background(), "tenant-id", "group-id", &descope.GroupRequest{
+    Name:        "Engineering",
+    Description: "A revised description",
+    RoleNames:   []string{"Editor", "Viewer"},
+})
+
+// Add or remove members, by user IDs and/or login IDs.
+// A single call takes up to 1,000 members, so fill a bigger group with several calls.
+group, err = descopeClient.Management.Group().AddMembers(context.Background(), "tenant-id", "group-id", []string{"user-id-3"}, []string{"login-id-4"})
+group, err = descopeClient.Management.Group().RemoveMembers(context.Background(), "tenant-id", "group-id", []string{"user-id-1"}, nil)
+
+// Add or remove roles, by name
+group, err = descopeClient.Management.Group().AddRoles(context.Background(), "tenant-id", "group-id", []string{"Viewer"})
+group, err = descopeClient.Management.Group().RemoveRoles(context.Background(), "tenant-id", "group-id", []string{"Editor"})
+
+// Import up to 100 custom groups in a single request.
+// A group whose name already exists among the custom groups of its tenant is updated additively
+// (roles and members are added, nothing is removed), so running the same import again does not create duplicates.
+results, err := descopeClient.Management.Group().ImportGroups(context.Background(), []*descope.GroupImportRequest{
+    {TenantID: "tenant-id", Name: "Engineering", RoleNames: []string{"Editor"}, LoginIDs: []string{"login-id-1"}},
+    {TenantID: "tenant-id", Name: "Sales", Description: "The sales team"},
+})
+if err == nil {
+    // There is a result for each group, in the same order
+    for _, result := range results {
+        if result.Failure != "" {
+            // This group was not imported. The other groups are not affected
+        } else if result.Created {
+            // A new group was created with the ID result.GroupID
+        }
+    }
+}
+
+// Group deletion cannot be undone. Use carefully.
+err = descopeClient.Management.Group().Delete(context.Background(), "tenant-id", "group-id")
+```
+
+These functions work on custom groups only, and return the group without its members. Use `LoadAllGroupMembers` to load them.
 
 ### Manage Flows
 

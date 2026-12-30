@@ -1099,7 +1099,12 @@ type Role interface {
 	Search(ctx context.Context, options *descope.RoleSearchOptions) ([]*descope.Role, error)
 }
 
-// Provides functions for querying SSO groups in a project's tenant.
+// Provides functions for querying the groups of a project's tenant, and for managing its custom groups.
+//
+// A tenant has two kinds of groups: SSO groups, which come from the identity provider (SCIM
+// provisioning or JIT at SSO login) and are read-only here, and custom groups, which are managed
+// only through Descope and are never changed by the identity provider. The Load functions return
+// both kinds; all the other functions work on custom groups only, and fail for an SSO group.
 type Group interface {
 	// Load all groups for a specific tenant id.
 	LoadAllGroups(ctx context.Context, tenantID string) ([]*descope.Group, error)
@@ -1127,6 +1132,77 @@ type Group interface {
 	// Load all members of the provided group id, returning the group only if it came from the
 	// given SSO configuration (see LoadAllGroupsWithSSOID for the ssoID semantics).
 	LoadAllGroupMembersWithSSOID(ctx context.Context, tenantID, groupID, ssoID string) ([]*descope.Group, error)
+
+	// Create a new custom group in the given tenant.
+	//
+	// The groupRequest.Name is required, and must be unique among the custom groups of the tenant.
+	// Every member of the group gets the roles in groupRequest.RoleNames in the group's tenant, for
+	// as long as they are a member. The members are given by groupRequest.UserIDs and/or
+	// groupRequest.LoginIDs, and must already be members of the tenant. A group is created with up
+	// to 1,000 members: add the rest with AddMembers. No group is created if one of the roles or
+	// members is not valid.
+	//
+	// Returns the created group, without its members.
+	Create(ctx context.Context, tenantID string, groupRequest *descope.GroupRequest) (*descope.Group, error)
+
+	// Update an existing custom group.
+	//
+	// IMPORTANT: The name, description, role names and FGA relations in groupRequest override
+	// whatever values are currently set in the existing group, so pass the current values to keep
+	// them. Use carefully.
+	//
+	// Update does not change the members of the group, and fails if groupRequest.UserIDs or
+	// groupRequest.LoginIDs are set: use AddMembers and RemoveMembers instead.
+	//
+	// Returns the updated group, without its members.
+	Update(ctx context.Context, tenantID, groupID string, groupRequest *descope.GroupRequest) (*descope.Group, error)
+
+	// Delete an existing custom group, with its members and its role and FGA mappings. The members
+	// lose the roles they only had through the group.
+	//
+	// IMPORTANT: This action is irreversible. Use carefully.
+	Delete(ctx context.Context, tenantID, groupID string) error
+
+	// Add members to an existing custom group, by their user IDs and/or login IDs.
+	//
+	// Every member must already be a member of the tenant. Adding a user that is already a member
+	// of the group is not an error. A single call takes up to 1,000 members, so fill a bigger
+	// group with several calls.
+	//
+	// Returns the updated group, without its members.
+	AddMembers(ctx context.Context, tenantID, groupID string, userIDs, loginIDs []string) (*descope.Group, error)
+
+	// Remove members from an existing custom group, by their user IDs and/or login IDs.
+	//
+	// Removing a user that is not a member of the group is not an error.
+	//
+	// Returns the updated group, without its members.
+	RemoveMembers(ctx context.Context, tenantID, groupID string, userIDs, loginIDs []string) (*descope.Group, error)
+
+	// Add roles to the ones that the members of an existing custom group get, by their names.
+	//
+	// Adding a role that the group already has is not an error.
+	//
+	// Returns the updated group, without its members.
+	AddRoles(ctx context.Context, tenantID, groupID string, roleNames []string) (*descope.Group, error)
+
+	// Remove roles from the ones that the members of an existing custom group get, by their names.
+	//
+	// Removing a role that the group does not have is not an error.
+	//
+	// Returns the updated group, without its members.
+	RemoveRoles(ctx context.Context, tenantID, groupID string, roleNames []string) (*descope.Group, error)
+
+	// Import custom groups, up to 100 in a single call, each with up to 1,000 members.
+	//
+	// A group whose name does not exist yet among the custom groups of its tenant is created.
+	// Otherwise the existing group is updated additively: its description is replaced if a
+	// non-empty one is given, the roles and members are added, and nothing is removed. So running
+	// the same import again does not create duplicates.
+	//
+	// Returns a result for each of the given groups, in the same order. A group that could not be
+	// imported has a non-empty Failure in its result, and does not fail the other groups.
+	ImportGroups(ctx context.Context, groups []*descope.GroupImportRequest) ([]*descope.GroupImportResult, error)
 }
 
 // Provides functions for flow and theme management including export and import by ID.

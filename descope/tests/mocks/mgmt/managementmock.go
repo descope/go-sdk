@@ -1969,6 +1969,37 @@ type MockGroup struct {
 	LoadAllGroupMembersWithSSOIDAssert   func(tenantID, groupID, ssoID string)
 	LoadAllGroupMembersWithSSOIDResponse []*descope.Group
 	LoadAllGroupMembersWithSSOIDError    error
+
+	CreateAssert   func(tenantID string, groupRequest *descope.GroupRequest)
+	CreateResponse *descope.Group
+	CreateError    error
+
+	UpdateAssert   func(tenantID, groupID string, groupRequest *descope.GroupRequest)
+	UpdateResponse *descope.Group
+	UpdateError    error
+
+	DeleteAssert func(tenantID, groupID string)
+	DeleteError  error
+
+	AddMembersAssert   func(tenantID, groupID string, userIDs, loginIDs []string)
+	AddMembersResponse *descope.Group
+	AddMembersError    error
+
+	RemoveMembersAssert   func(tenantID, groupID string, userIDs, loginIDs []string)
+	RemoveMembersResponse *descope.Group
+	RemoveMembersError    error
+
+	AddRolesAssert   func(tenantID, groupID string, roleNames []string)
+	AddRolesResponse *descope.Group
+	AddRolesError    error
+
+	RemoveRolesAssert   func(tenantID, groupID string, roleNames []string)
+	RemoveRolesResponse *descope.Group
+	RemoveRolesError    error
+
+	ImportGroupsAssert   func(groups []*descope.GroupImportRequest)
+	ImportGroupsResponse []*descope.GroupImportResult
+	ImportGroupsError    error
 }
 
 func (m *MockGroup) LoadAllGroups(_ context.Context, tenantID string) ([]*descope.Group, error) {
@@ -2011,6 +2042,62 @@ func (m *MockGroup) LoadAllGroupMembersWithSSOID(_ context.Context, tenantID, gr
 		m.LoadAllGroupMembersWithSSOIDAssert(tenantID, groupID, ssoID)
 	}
 	return m.LoadAllGroupMembersWithSSOIDResponse, m.LoadAllGroupMembersWithSSOIDError
+}
+
+func (m *MockGroup) Create(_ context.Context, tenantID string, groupRequest *descope.GroupRequest) (*descope.Group, error) {
+	if m.CreateAssert != nil {
+		m.CreateAssert(tenantID, groupRequest)
+	}
+	return m.CreateResponse, m.CreateError
+}
+
+func (m *MockGroup) Update(_ context.Context, tenantID, groupID string, groupRequest *descope.GroupRequest) (*descope.Group, error) {
+	if m.UpdateAssert != nil {
+		m.UpdateAssert(tenantID, groupID, groupRequest)
+	}
+	return m.UpdateResponse, m.UpdateError
+}
+
+func (m *MockGroup) Delete(_ context.Context, tenantID, groupID string) error {
+	if m.DeleteAssert != nil {
+		m.DeleteAssert(tenantID, groupID)
+	}
+	return m.DeleteError
+}
+
+func (m *MockGroup) AddMembers(_ context.Context, tenantID, groupID string, userIDs, loginIDs []string) (*descope.Group, error) {
+	if m.AddMembersAssert != nil {
+		m.AddMembersAssert(tenantID, groupID, userIDs, loginIDs)
+	}
+	return m.AddMembersResponse, m.AddMembersError
+}
+
+func (m *MockGroup) RemoveMembers(_ context.Context, tenantID, groupID string, userIDs, loginIDs []string) (*descope.Group, error) {
+	if m.RemoveMembersAssert != nil {
+		m.RemoveMembersAssert(tenantID, groupID, userIDs, loginIDs)
+	}
+	return m.RemoveMembersResponse, m.RemoveMembersError
+}
+
+func (m *MockGroup) AddRoles(_ context.Context, tenantID, groupID string, roleNames []string) (*descope.Group, error) {
+	if m.AddRolesAssert != nil {
+		m.AddRolesAssert(tenantID, groupID, roleNames)
+	}
+	return m.AddRolesResponse, m.AddRolesError
+}
+
+func (m *MockGroup) RemoveRoles(_ context.Context, tenantID, groupID string, roleNames []string) (*descope.Group, error) {
+	if m.RemoveRolesAssert != nil {
+		m.RemoveRolesAssert(tenantID, groupID, roleNames)
+	}
+	return m.RemoveRolesResponse, m.RemoveRolesError
+}
+
+func (m *MockGroup) ImportGroups(_ context.Context, groups []*descope.GroupImportRequest) ([]*descope.GroupImportResult, error) {
+	if m.ImportGroupsAssert != nil {
+		m.ImportGroupsAssert(groups)
+	}
+	return m.ImportGroupsResponse, m.ImportGroupsError
 }
 
 // Mock Flows
