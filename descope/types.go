@@ -1751,12 +1751,65 @@ type Group struct {
 	ID      string        `json:"id"`
 	Display string        `json:"display,omitempty"`
 	Members []GroupMember `json:"members,omitempty"`
-	// Source is the origin of the group: "scim" or "jit" (SSO SAML/OIDC assertion groups).
+	// Source is the origin of the group: "scim" or "jit" (SSO SAML/OIDC assertion groups), or
+	// "custom" for a custom group, which is managed only through Descope and never changed by
+	// the identity provider.
 	Source string `json:"source,omitempty"`
 	// SSOID is the SSO configuration the group came from (the ssoId bound to the SCIM token that
 	// created it, or the SSO configuration used at the JIT login that persisted it). Groups from
-	// the tenant's default SSO configuration report the reserved id "default_ssoid".
+	// the tenant's default SSO configuration report the reserved id "default_ssoid". It is empty
+	// for custom groups.
 	SSOID string `json:"ssoId,omitempty"`
+	// Description is the description of a custom group.
+	Description string `json:"description,omitempty"`
+	// RoleNames are the roles that every member of a custom group has in the group's tenant.
+	RoleNames []string `json:"roleNames,omitempty"`
+	// FGARelations are the FGA relations mapped to a custom group.
+	FGARelations []*FGAGroupMappingRelation `json:"fgaRelations,omitempty"`
+}
+
+// GroupRequest holds the settings of a custom group, for creating or updating it.
+type GroupRequest struct {
+	// Name is the name of the group (returned as Group.Display). It is required, and unique among
+	// the custom groups of the tenant.
+	Name string `json:"name"`
+	// Description is an optional description of the group.
+	Description string `json:"description,omitempty"`
+	// RoleNames are the roles that every member of the group gets in the group's tenant. Each
+	// one is a project level role or a role of the same tenant.
+	RoleNames []string `json:"roleNames,omitempty"`
+	// UserIDs and LoginIDs are the members to create the group with. Every member must already
+	// be a member of the tenant. They are used only when creating a group: to change the members
+	// of an existing group use AddMembers and RemoveMembers.
+	UserIDs  []string `json:"userIds,omitempty"`
+	LoginIDs []string `json:"loginIds,omitempty"`
+	// FGARelations are optional FGA relations to map to the group.
+	FGARelations []*FGAGroupMappingRelation `json:"fgaRelations,omitempty"`
+}
+
+// GroupImportRequest is a single custom group to import. Its TenantID and Name are required, and
+// the other fields are the same as in GroupRequest, except for FGA relations, which cannot be
+// imported: set them with Update after the import.
+type GroupImportRequest struct {
+	TenantID    string   `json:"tenantId"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	RoleNames   []string `json:"roleNames,omitempty"`
+	UserIDs     []string `json:"userIds,omitempty"`
+	LoginIDs    []string `json:"loginIds,omitempty"`
+}
+
+// GroupImportResult is the outcome of importing a single custom group.
+type GroupImportResult struct {
+	TenantID string `json:"tenantId,omitempty"`
+	Name     string `json:"name,omitempty"`
+	// GroupID is the ID of the imported group. It is empty when the import of this group failed.
+	GroupID string `json:"groupId,omitempty"`
+	// Created is true when the group was created, and false when a group with that name already
+	// existed in the tenant and was updated.
+	Created bool `json:"created,omitempty"`
+	// Failure is the reason the import of this group failed. It is empty on success.
+	Failure string `json:"failure,omitempty"`
 }
 
 type FlowList struct {

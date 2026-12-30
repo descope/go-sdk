@@ -243,6 +243,14 @@ var (
 			groupLoadAllGroups:                    "mgmt/group/all",
 			groupLoadAllGroupsForMember:           "mgmt/group/member/all",
 			groupLoadAllGroupMembers:              "mgmt/group/members",
+			groupCreate:                           "mgmt/group/create",
+			groupUpdate:                           "mgmt/group/update",
+			groupDelete:                           "mgmt/group/delete",
+			groupAddMembers:                       "mgmt/group/update/member/add",
+			groupRemoveMembers:                    "mgmt/group/update/member/remove",
+			groupAddRoles:                         "mgmt/group/update/role/add",
+			groupRemoveRoles:                      "mgmt/group/update/role/remove",
+			groupImport:                           "mgmt/group/import",
 			runManagementFlow:                     "mgmt/flow/run",
 			runManagementFlowAsync:                "mgmt/flow/async/run",
 			getManagementFlowAsyncResult:          "mgmt/flow/async/result",
@@ -632,6 +640,14 @@ type mgmtEndpoints struct {
 	groupLoadAllGroups          string
 	groupLoadAllGroupsForMember string
 	groupLoadAllGroupMembers    string
+	groupCreate                 string
+	groupUpdate                 string
+	groupDelete                 string
+	groupAddMembers             string
+	groupRemoveMembers          string
+	groupAddRoles               string
+	groupRemoveRoles            string
+	groupImport                 string
 
 	runManagementFlow            string
 	runManagementFlowAsync       string
@@ -1636,6 +1652,38 @@ func (e *endpoints) ManagementGroupLoadAllGroupsForMember() string {
 
 func (e *endpoints) ManagementGroupLoadAllGroupMembers() string {
 	return path.Join(e.version, e.mgmt.groupLoadAllGroupMembers)
+}
+
+func (e *endpoints) ManagementGroupCreate() string {
+	return path.Join(e.version, e.mgmt.groupCreate)
+}
+
+func (e *endpoints) ManagementGroupUpdate() string {
+	return path.Join(e.version, e.mgmt.groupUpdate)
+}
+
+func (e *endpoints) ManagementGroupDelete() string {
+	return path.Join(e.version, e.mgmt.groupDelete)
+}
+
+func (e *endpoints) ManagementGroupAddMembers() string {
+	return path.Join(e.version, e.mgmt.groupAddMembers)
+}
+
+func (e *endpoints) ManagementGroupRemoveMembers() string {
+	return path.Join(e.version, e.mgmt.groupRemoveMembers)
+}
+
+func (e *endpoints) ManagementGroupAddRoles() string {
+	return path.Join(e.version, e.mgmt.groupAddRoles)
+}
+
+func (e *endpoints) ManagementGroupRemoveRoles() string {
+	return path.Join(e.version, e.mgmt.groupRemoveRoles)
+}
+
+func (e *endpoints) ManagementGroupImport() string {
+	return path.Join(e.version, e.mgmt.groupImport)
 }
 
 func (e *endpoints) ManagementRunManagementFlow() string {
