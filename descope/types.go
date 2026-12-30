@@ -1788,7 +1788,8 @@ type GroupRequest struct {
 }
 
 // GroupImportRequest is a single custom group to import. Its TenantID and Name are required, and
-// the other fields are the same as in GroupRequest.
+// the other fields are the same as in GroupRequest, except for FGA relations, which cannot be
+// imported: set them with Update after the import.
 type GroupImportRequest struct {
 	TenantID    string   `json:"tenantId"`
 	Name        string   `json:"name"`
