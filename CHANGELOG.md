@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.47.0](https://github.com/descope/go-sdk/compare/v1.46.0...v1.47.0) (2026-12-31)
+
+
+### Features
+
+* **types:** add LastUsedTime to access keys ([#995](https://github.com/descope/go-sdk/issues/995)) ([3d5d4c9](https://github.com/descope/go-sdk/commit/3d5d4c933e2acfffe782e23572a0b83fa6811d71))
+
 ## [1.46.0](https://github.com/descope/go-sdk/compare/v1.45.0...v1.46.0) (2026-12-28)
 
 
