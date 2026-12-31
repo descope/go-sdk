@@ -21,15 +21,15 @@ type oauthStartResponse struct {
 
 func (auth *oauth) startAuth(ctx context.Context, provider descope.OAuthProvider, redirectURL string, loginHint string, r *http.Request, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
 	m := generateOAuthRequestParams(ctx, provider, redirectURL, loginHint)
-	var pswd string
+	var refresh refreshCredentials
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
 
-	return auth.doStart(ctx, provider, m, pswd, loginOptions, w, authorizeURL)
+	return auth.doStart(ctx, provider, m, refresh, loginOptions, w, authorizeURL)
 }
 
 func (auth *oauth) startUpdate(ctx context.Context, provider descope.OAuthProvider, redirectURL string, loginHint string, allowAllMerge bool, r *http.Request, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
@@ -37,16 +37,16 @@ func (auth *oauth) startUpdate(ctx context.Context, provider descope.OAuthProvid
 	if allowAllMerge {
 		m["allowAllMerge"] = strconv.FormatBool(allowAllMerge)
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return "", descope.ErrRefreshToken
 	}
 
-	return auth.doStart(ctx, provider, m, pswd, loginOptions, w, authorizeURL)
+	return auth.doStart(ctx, provider, m, refresh, loginOptions, w, authorizeURL)
 }
 
-func (auth *oauth) doStart(ctx context.Context, provider descope.OAuthProvider, params map[string]string, pswd string, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
-	httpResponse, err := auth.client.DoPostRequest(ctx, authorizeURL, loginOptions, &api.HTTPRequest{QueryParams: params}, pswd)
+func (auth *oauth) doStart(ctx context.Context, provider descope.OAuthProvider, params map[string]string, refresh refreshCredentials, loginOptions *descope.LoginOptions, w http.ResponseWriter, authorizeURL string) (url string, err error) {
+	httpResponse, err := auth.postWithRefresh(ctx, authorizeURL, loginOptions, &api.HTTPRequest{QueryParams: params}, refresh)
 	if err != nil {
 		return
 	}

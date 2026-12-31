@@ -14,20 +14,20 @@ type magicLink struct {
 }
 
 func (auth *magicLink) SignIn(ctx context.Context, method descope.DeliveryMethod, loginID, URI string, r *http.Request, loginOptions *descope.LoginOptions) (string, error) {
-	var pswd string
+	var refresh refreshCredentials
 	var err error
 	if loginID == "" {
 		return "", utils.NewInvalidArgumentError("loginID")
 	}
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
 	masked := getMaskedValue(method)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeMagicLinkSignInURL(method), newMagicLinkAuthenticationRequestBody(loginID, URI, false, loginOptions), options, pswd)
+	_, err = auth.postWithRefresh(ctx, composeMagicLinkSignInURL(method), newMagicLinkAuthenticationRequestBody(loginID, URI, false, loginOptions), options, refresh)
 	return masked.GetMasked(), err
 }
 
@@ -82,7 +82,7 @@ func (auth *magicLink) UpdateUserEmail(ctx context.Context, loginID, email, URI 
 	if !emailRegex.MatchString(email) {
 		return "", utils.NewInvalidArgumentError("email")
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return "", err
 	}
@@ -91,7 +91,7 @@ func (auth *magicLink) UpdateUserEmail(ctx context.Context, loginID, email, URI 
 	}
 	masked := getMaskedValue(descope.MethodEmail)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserEmailMagicLink(), newMagicLinkUpdateEmailRequestBody(loginID, email, URI, false, updateOptions), options, pswd)
+	_, err = auth.postWithRefresh(ctx, composeUpdateUserEmailMagicLink(), newMagicLinkUpdateEmailRequestBody(loginID, email, URI, false, updateOptions), options, refresh)
 	return masked.GetMasked(), err
 }
 
@@ -108,7 +108,7 @@ func (auth *magicLink) UpdateUserPhone(ctx context.Context, method descope.Deliv
 	if method != descope.MethodSMS && method != descope.MethodWhatsApp {
 		return "", utils.NewInvalidArgumentError("method")
 	}
-	pswd, err := auth.getValidRefreshToken(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return "", err
 	}
@@ -117,6 +117,6 @@ func (auth *magicLink) UpdateUserPhone(ctx context.Context, method descope.Deliv
 	}
 	masked := getMaskedValue(descope.MethodSMS)
 	options := &api.HTTPRequest{ResBodyObj: masked}
-	_, err = auth.client.DoPostRequest(ctx, composeUpdateUserPhoneMagiclink(method), newMagicLinkUpdatePhoneRequestBody(loginID, phone, URI, false, updateOptions), options, pswd)
+	_, err = auth.postWithRefresh(ctx, composeUpdateUserPhoneMagiclink(method), newMagicLinkUpdatePhoneRequestBody(loginID, phone, URI, false, updateOptions), options, refresh)
 	return masked.GetMasked(), err
 }

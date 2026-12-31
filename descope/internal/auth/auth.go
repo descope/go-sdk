@@ -253,20 +253,20 @@ func (auth *authenticationService) logout(request *http.Request, w http.Response
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refreshToken := auth.provideTokens(request)
-	if refreshToken == "" {
+	_, refresh := auth.provideTokens(request)
+	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
 
-	_, err := auth.validateJWT(refreshToken)
+	_, err := auth.validateJWT(refresh.refreshToken)
 	if err != nil {
 		logger.LogDebug("Invalid refresh token")
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
 	// nil options send no body, as before options existed
-	httpResponse, err := auth.client.DoPostRequest(request.Context(), api.Routes.Logout(), options, &api.HTTPRequest{}, refreshToken)
+	httpResponse, err := auth.postWithRefresh(request.Context(), api.Routes.Logout(), options, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -331,20 +331,20 @@ func (auth *authenticationService) logoutAll(request *http.Request, w http.Respo
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refreshToken := auth.provideTokens(request)
-	if refreshToken == "" {
+	_, refresh := auth.provideTokens(request)
+	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
 
-	_, err := auth.validateJWT(refreshToken)
+	_, err := auth.validateJWT(refresh.refreshToken)
 	if err != nil {
 		logger.LogDebug("Invalid refresh token")
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
 	// nil options send no body, as before options existed
-	httpResponse, err := auth.client.DoPostRequest(request.Context(), api.Routes.LogoutAll(), options, &api.HTTPRequest{}, refreshToken)
+	httpResponse, err := auth.postWithRefresh(request.Context(), api.Routes.LogoutAll(), options, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -403,19 +403,19 @@ func (auth *authenticationService) Me(request *http.Request) (*descope.UserRespo
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refreshToken := auth.provideTokens(request)
-	if refreshToken == "" {
+	_, refresh := auth.provideTokens(request)
+	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
 
-	_, err := auth.validateJWT(refreshToken)
+	_, err := auth.validateJWT(refresh.refreshToken)
 	if err != nil {
 		logger.LogDebug("Invalid refresh token")
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.client.DoGetRequest(request.Context(), api.Routes.Me(), &api.HTTPRequest{}, refreshToken)
+	httpResponse, err := auth.getWithRefresh(request.Context(), api.Routes.Me(), &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -431,19 +431,19 @@ func (auth *authenticationService) MyTenants(ctx context.Context, request *http.
 		return nil, utils.NewInvalidArgumentError("Only one of dct or tenant ids should be provided")
 	}
 
-	_, refreshToken := auth.provideTokens(request)
-	if refreshToken == "" {
+	_, refresh := auth.provideTokens(request)
+	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
 
-	_, err := auth.validateJWT(refreshToken)
+	_, err := auth.validateJWT(refresh.refreshToken)
 	if err != nil {
 		logger.LogDebug("Invalid refresh token")
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.MeTenants(), map[string]any{"dct": dct, "ids": tenantIDs}, &api.HTTPRequest{}, refreshToken)
+	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.MeTenants(), map[string]any{"dct": dct, "ids": tenantIDs}, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -461,19 +461,19 @@ func (auth *authenticationService) History(request *http.Request) ([]*descope.Us
 		return nil, utils.NewInvalidArgumentError("request")
 	}
 
-	_, refreshToken := auth.provideTokens(request)
-	if refreshToken == "" {
+	_, refresh := auth.provideTokens(request)
+	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
 		return nil, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
 
-	_, err := auth.validateJWT(refreshToken)
+	_, err := auth.validateJWT(refresh.refreshToken)
 	if err != nil {
 		logger.LogDebug("Invalid refresh token")
 		return nil, descope.ErrRefreshToken.WithMessage("Invalid refresh token")
 	}
 
-	httpResponse, err := auth.client.DoGetRequest(request.Context(), api.Routes.History(), &api.HTTPRequest{}, refreshToken)
+	httpResponse, err := auth.getWithRefresh(request.Context(), api.Routes.History(), &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -616,11 +616,11 @@ func (auth *authenticationService) RefreshSessionWithRequest(request *http.Reque
 	if err != nil {
 		return false, nil, err
 	}
-	_, refreshToken := auth.provideTokens(request)
-	if refreshToken == "" {
+	_, refresh := auth.provideTokens(request)
+	if refresh.refreshToken == "" {
 		return false, nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain refresh token")
 	}
-	return auth.refreshSession(request.Context(), refreshToken, w, audience)
+	return auth.refreshSession(request.Context(), refresh, w, audience)
 }
 
 func (auth *authenticationService) RefreshSessionWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
@@ -635,7 +635,7 @@ func (auth *authenticationService) RefreshSessionWithTokenAndWriter(ctx context.
 	if err != nil {
 		return false, nil, err
 	}
-	return auth.refreshSession(ctx, refreshToken, w, audience)
+	return auth.refreshSession(ctx, refreshCredentials{refreshToken: refreshToken}, w, audience)
 }
 
 func (auth *authenticationService) RefreshSessionInfoWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.AuthenticationInfo, error) {
@@ -646,7 +646,7 @@ func (auth *authenticationService) RefreshSessionInfoWithToken(ctx context.Conte
 	if err != nil {
 		return false, nil, err
 	}
-	info, err := auth.refreshSessionInfo(ctx, refreshToken, nil, audience)
+	info, err := auth.refreshSessionInfo(ctx, refreshCredentials{refreshToken: refreshToken}, nil, audience)
 	if err != nil {
 		// on an audience mismatch info still holds the refresh token
 		return false, info, err
@@ -654,8 +654,8 @@ func (auth *authenticationService) RefreshSessionInfoWithToken(ctx context.Conte
 	return true, info, nil
 }
 
-func (auth *authenticationService) refreshSession(ctx context.Context, refreshToken string, w http.ResponseWriter, audience []string) (bool, *descope.Token, error) {
-	info, err := auth.refreshSessionInfo(ctx, refreshToken, w, audience)
+func (auth *authenticationService) refreshSession(ctx context.Context, refresh refreshCredentials, w http.ResponseWriter, audience []string) (bool, *descope.Token, error) {
+	info, err := auth.refreshSessionInfo(ctx, refresh, w, audience)
 	if err != nil {
 		return false, nil, err
 	}
@@ -665,13 +665,13 @@ func (auth *authenticationService) refreshSession(ctx context.Context, refreshTo
 // refreshSessionInfo checks the audience on the new session token, not on the refresh token.
 // The refresh has already happened by then, so a rotated refresh token must not be lost on a
 // mismatch: cookies are written to w, and the refresh token is returned without the session token.
-func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refreshToken string, w http.ResponseWriter, audience []string) (*descope.AuthenticationInfo, error) {
-	token, err := auth.validateJWT(refreshToken)
+func (auth *authenticationService) refreshSessionInfo(ctx context.Context, refresh refreshCredentials, w http.ResponseWriter, audience []string) (*descope.AuthenticationInfo, error) {
+	token, err := auth.validateJWT(refresh.refreshToken)
 	if err != nil {
 		return nil, err
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.RefreshToken(), nil, &api.HTTPRequest{}, refreshToken)
+	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.RefreshToken(), nil, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -699,8 +699,8 @@ func (auth *authenticationService) ValidateAndRefreshSessionWithRequest(request 
 	if request == nil {
 		return false, nil, utils.NewInvalidArgumentError("request")
 	}
-	sessionToken, refreshToken := auth.provideTokens(request)
-	valid, token, err := auth.validateAndRefreshSessionWithTokens(request.Context(), sessionToken, refreshToken, w, options)
+	sessionToken, refresh := auth.provideTokens(request)
+	valid, token, err := auth.validateAndRefreshSessionWithTokens(request.Context(), sessionToken, refresh, w, options)
 	if valid { // refresh-only too: a refreshed DPoP-bound session still needs a proof
 		if dpopErr := enforceDPoPIfNeeded(request, sessionToken, token, auth.dpopJTIStore); dpopErr != nil {
 			return false, nil, dpopErr
@@ -710,11 +710,11 @@ func (auth *authenticationService) ValidateAndRefreshSessionWithRequest(request 
 }
 
 func (auth *authenticationService) ValidateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error) {
-	return auth.validateAndRefreshSessionWithTokens(ctx, sessionToken, refreshToken, nil, options)
+	return auth.validateAndRefreshSessionWithTokens(ctx, sessionToken, refreshCredentials{refreshToken: refreshToken}, nil, options)
 }
 
-func (auth *authenticationService) validateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string, w http.ResponseWriter, options []descope.SessionValidationOption) (valid bool, token *descope.Token, err error) {
-	if sessionToken == "" && refreshToken == "" {
+func (auth *authenticationService) validateAndRefreshSessionWithTokens(ctx context.Context, sessionToken string, refresh refreshCredentials, w http.ResponseWriter, options []descope.SessionValidationOption) (valid bool, token *descope.Token, err error) {
+	if sessionToken == "" && refresh.refreshToken == "" {
 		return false, nil, descope.ErrMissingArguments.WithMessage("Both sessionToken and refreshToken are empty")
 	}
 	audience, err := auth.expectedAudience(options)
@@ -731,8 +731,8 @@ func (auth *authenticationService) validateAndRefreshSessionWithTokens(ctx conte
 			return true, token, nil
 		}
 	}
-	if refreshToken != "" {
-		if valid, token, err = auth.refreshSession(ctx, refreshToken, w, audience); valid {
+	if refresh.refreshToken != "" {
+		if valid, token, err = auth.refreshSession(ctx, refresh, w, audience); valid {
 			return
 		}
 	}
@@ -741,7 +741,7 @@ func (auth *authenticationService) validateAndRefreshSessionWithTokens(ctx conte
 
 func (auth *authenticationService) ExchangeAccessKey(ctx context.Context, accessKey string, loginOptions *descope.AccessKeyLoginOptions) (success bool, SessionToken *descope.Token, err error) {
 	// A third bearer part is read as the access key
-	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.ExchangeAccessKey(), newExchangeAccessKeyBody(loginOptions), &api.HTTPRequest{OmitManagementKey: true}, accessKey)
+	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.ExchangeAccessKey(), newExchangeAccessKeyBody(loginOptions), &api.HTTPRequest{OmitManagementKey: true}, api.RawCredential(accessKey))
 	if err != nil {
 		logger.LogError("Failed to exchange access key", err)
 		return false, nil, err
@@ -844,22 +844,22 @@ func (auth *authenticationService) SelectTenantWithRequest(ctx context.Context, 
 	if request == nil {
 		return nil, utils.NewInvalidArgumentError("request")
 	}
-	_, refreshToken := auth.provideTokens(request)
-	if refreshToken == "" {
+	_, refresh := auth.provideTokens(request)
+	if refresh.refreshToken == "" {
 		return nil, descope.ErrMissingArguments.WithMessage("Request doesn't contain refresh token")
 	}
-	return auth.selectTenant(ctx, tenantID, refreshToken, w, options)
+	return auth.selectTenant(ctx, tenantID, refresh, w, options)
 }
 
 func (auth *authenticationService) SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
 	if refreshToken == "" {
 		return nil, utils.NewInvalidArgumentError("refreshToken")
 	}
-	return auth.selectTenant(ctx, tenantID, refreshToken, nil, options)
+	return auth.selectTenant(ctx, tenantID, refreshCredentials{refreshToken: refreshToken}, nil, options)
 }
 
-func (auth *authenticationService) selectTenant(ctx context.Context, tenantID string, refreshToken string, w http.ResponseWriter, options []*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
-	token, err := auth.validateJWT(refreshToken)
+func (auth *authenticationService) selectTenant(ctx context.Context, tenantID string, refresh refreshCredentials, w http.ResponseWriter, options []*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error) {
+	token, err := auth.validateJWT(refresh.refreshToken)
 	if err != nil {
 		return nil, err
 	}
@@ -871,7 +871,7 @@ func (auth *authenticationService) selectTenant(ctx context.Context, tenantID st
 		}
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, api.Routes.SelectTenant(), body, &api.HTTPRequest{}, refreshToken)
+	httpResponse, err := auth.postWithRefresh(ctx, api.Routes.SelectTenant(), body, &api.HTTPRequest{}, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -1156,13 +1156,13 @@ func (auth *authenticationsBase) dropMLDSASessionCookie(ck *http.Cookie) {
 	}
 }
 
-func (auth *authenticationsBase) getValidRefreshToken(r *http.Request) (string, error) {
-	_, refreshToken := auth.provideTokens(r)
-	if refreshToken == "" {
+func (auth *authenticationsBase) getValidRefreshToken(r *http.Request) (refreshCredentials, error) {
+	_, refresh := auth.provideTokens(r)
+	if refresh.refreshToken == "" {
 		logger.LogDebug("Unable to find tokens from cookies")
-		return "", descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
+		return refreshCredentials{}, descope.ErrRefreshToken.WithMessage("Unable to find tokens from cookies")
 	}
-	return refreshToken, nil
+	return refresh, nil
 }
 
 func (auth *authenticationsBase) createCookie(token *descope.Token, jwtRes *descope.JWTResponse) *http.Cookie {
@@ -1196,10 +1196,6 @@ func (auth *authenticationsBase) createCookie(token *descope.Token, jwtRes *desc
 		SameSite: cookieSameSite,
 		Secure:   true,
 	}
-}
-
-func (auth *authenticationsBase) provideTokens(r *http.Request) (string, string) {
-	return auth.requestTokensProvider.ProvideTokens(r)
 }
 
 func convertTokenError(err error) error {

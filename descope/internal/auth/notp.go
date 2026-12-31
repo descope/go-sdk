@@ -13,15 +13,15 @@ type notp struct {
 }
 
 func (auth *notp) SignIn(ctx context.Context, loginID string, r *http.Request, loginOptions *descope.LoginOptions) (*descope.NOTPResponse, error) {
-	var pswd string
+	var refresh refreshCredentials
 	var err error
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return nil, descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeNOTPSignInURL(), newNOTPAuthenticationRequestBody(loginID, loginOptions), nil, pswd)
+	httpResponse, err := auth.postWithRefresh(ctx, composeNOTPSignInURL(), newNOTPAuthenticationRequestBody(loginID, loginOptions), nil, refresh)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (auth *notp) UpdateUser(ctx context.Context, loginID, phone string, updateO
 		return nil, utils.NewInvalidArgumentError("loginID")
 	}
 
-	pswd, err := auth.getValidRefreshToken(r)
+	refresh, err := auth.getValidRefreshToken(r)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (auth *notp) UpdateUser(ctx context.Context, loginID, phone string, updateO
 		updateOptions = &descope.NOTPUpdateOptions{}
 	}
 
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeNOTPUpdateUserURL(), newNOTPUpdateUserRequestBody(loginID, phone, updateOptions), nil, pswd)
+	httpResponse, err := auth.postWithRefresh(ctx, composeNOTPUpdateUserURL(), newNOTPUpdateUserRequestBody(loginID, phone, updateOptions), nil, refresh)
 	if err != nil {
 		return nil, err
 	}

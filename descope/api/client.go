@@ -2275,6 +2275,11 @@ type HTTPResponse struct {
 	Res     *http.Response
 	BodyStr string
 }
+
+// RawCredential is a credential sent as is, without a device proof. It is not a string, so that a refresh token
+// is not passed by accident without its proof.
+type RawCredential string
+
 type HTTPRequest struct {
 	Headers     map[string]string
 	QueryParams map[string]string
@@ -2284,6 +2289,8 @@ type HTTPRequest struct {
 	Cookies     []*http.Cookie
 	// OmitManagementKey drops Conf.ManagementKey from the bearer (used by the access key exchange)
 	OmitManagementKey bool
+	// NoRetry returns an unavailable response as is, for requests that would fail again
+	NoRetry bool
 }
 
 func baseURLForProjectID(projectID string) string {
@@ -2366,27 +2373,27 @@ func NewClient(conf ClientParams) *Client {
 	}
 }
 
-func (c *Client) DoGetRequest(ctx context.Context, uri string, options *HTTPRequest, pswd string) (*HTTPResponse, error) {
+func (c *Client) DoGetRequest(ctx context.Context, uri string, options *HTTPRequest, pswd RawCredential) (*HTTPResponse, error) {
 	return c.DoRequest(ctx, http.MethodGet, uri, nil, options, pswd)
 }
 
-func (c *Client) DoDeleteRequest(ctx context.Context, uri string, options *HTTPRequest, pswd string) (*HTTPResponse, error) {
+func (c *Client) DoDeleteRequest(ctx context.Context, uri string, options *HTTPRequest, pswd RawCredential) (*HTTPResponse, error) {
 	return c.DoRequest(ctx, http.MethodDelete, uri, nil, options, pswd)
 }
 
-func (c *Client) DoPutRequest(ctx context.Context, uri string, body any, options *HTTPRequest, pswd string) (*HTTPResponse, error) {
+func (c *Client) DoPutRequest(ctx context.Context, uri string, body any, options *HTTPRequest, pswd RawCredential) (*HTTPResponse, error) {
 	return c.doRequestWithBody(ctx, http.MethodPut, uri, body, options, pswd)
 }
 
-func (c *Client) DoPostRequest(ctx context.Context, uri string, body any, options *HTTPRequest, pswd string) (*HTTPResponse, error) {
+func (c *Client) DoPostRequest(ctx context.Context, uri string, body any, options *HTTPRequest, pswd RawCredential) (*HTTPResponse, error) {
 	return c.doRequestWithBody(ctx, http.MethodPost, uri, body, options, pswd)
 }
 
-func (c *Client) DoPatchRequest(ctx context.Context, uri string, body any, options *HTTPRequest, pswd string) (*HTTPResponse, error) {
+func (c *Client) DoPatchRequest(ctx context.Context, uri string, body any, options *HTTPRequest, pswd RawCredential) (*HTTPResponse, error) {
 	return c.doRequestWithBody(ctx, http.MethodPatch, uri, body, options, pswd)
 }
 
-func (c *Client) doRequestWithBody(ctx context.Context, method string, uri string, body any, options *HTTPRequest, pswd string) (*HTTPResponse, error) {
+func (c *Client) doRequestWithBody(ctx context.Context, method string, uri string, body any, options *HTTPRequest, pswd RawCredential) (*HTTPResponse, error) {
 	if options == nil {
 		options = &HTTPRequest{}
 	}
@@ -2414,7 +2421,7 @@ func (c *Client) doRequestWithBody(ctx context.Context, method string, uri strin
 	return c.DoRequest(ctx, method, uri, payload, options, pswd)
 }
 
-func (c *Client) DoRequest(ctx context.Context, method, uriPath string, body io.Reader, options *HTTPRequest, pswd string) (*HTTPResponse, error) {
+func (c *Client) DoRequest(ctx context.Context, method, uriPath string, body io.Reader, options *HTTPRequest, pswd RawCredential) (*HTTPResponse, error) {
 	if options == nil {
 		options = &HTTPRequest{}
 	}
@@ -2494,7 +2501,7 @@ func (c *Client) DoRequest(ctx context.Context, method, uriPath string, body io.
 			bearerParts = append(bearerParts, c.Conf.ProjectID)
 		}
 		if len(pswd) > 0 {
-			bearerParts = append(bearerParts, pswd)
+			bearerParts = append(bearerParts, string(pswd))
 		}
 		if mgmtKey := c.Conf.ManagementKey; len(mgmtKey) > 0 && !options.OmitManagementKey {
 			// append a management key if available, this is true for both management and authentication requests
@@ -2528,7 +2535,7 @@ func (c *Client) DoRequest(ctx context.Context, method, uriPath string, body io.
 
 	// Retry on specific status codes with configured delays
 	for _, delay := range retryDelays {
-		if !retryableStatusCodes[response.StatusCode] {
+		if options.NoRetry || !retryableStatusCodes[response.StatusCode] {
 			break
 		}
 		if response.Body != nil {

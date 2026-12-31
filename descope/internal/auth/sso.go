@@ -38,14 +38,14 @@ func (auth *sso) Start(ctx context.Context, tenant string, redirectURL string, p
 		m["loginHint"] = loginHint
 	}
 
-	var pswd string
+	var refresh refreshCredentials
 	if loginOptions.IsJWTRequired() {
-		pswd, err = auth.getValidRefreshToken(r)
+		refresh, err = auth.getValidRefreshToken(r)
 		if err != nil {
 			return "", descope.ErrInvalidStepUpJWT
 		}
 	}
-	httpResponse, err := auth.client.DoPostRequest(ctx, composeSSOStartURL(), loginOptions, &api.HTTPRequest{QueryParams: m}, pswd)
+	httpResponse, err := auth.postWithRefresh(ctx, composeSSOStartURL(), loginOptions, &api.HTTPRequest{QueryParams: m}, refresh)
 	if err != nil {
 		return
 	}

@@ -387,12 +387,14 @@ type Authentication interface {
 	// RefreshSessionWithToken - Use to refresh an expired session with a given refresh token.
 	// Should be called when a session has expired (failed validation) to renew it.
 	// Alternatively use RefreshSessionWithRequest with the incoming request.
+	// A device-bound session is rejected here, use RefreshSessionWithRequest for it.
 	// returns true upon success or false, the updated session token and an error upon failure.
 	RefreshSessionWithToken(ctx context.Context, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
 	// RefreshSessionWithTokenAndWriter - Use to refresh a session with a given refresh token and ResponseWriter.
 	// Use the ResponseWriter (optional) to apply the cookies to the response automatically.
 	// Alternatively use RefreshSessionWithRequest with the incoming request.
+	// A device-bound session is rejected here, use RefreshSessionWithRequest for it.
 	// returns true upon success or false, the updated session token and an error upon failure.
 	RefreshSessionWithTokenAndWriter(ctx context.Context, refreshToken string, w http.ResponseWriter, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
@@ -400,6 +402,7 @@ type Authentication interface {
 	// returning the full authentication info rather than only the session token.
 	// When refresh token rotation is enabled for the project, the rotated refresh token is
 	// returned in AuthenticationInfo.RefreshToken and must be used for subsequent refreshes.
+	// A device-bound session is rejected here, use RefreshSessionWithRequest for it.
 	// returns true upon success or false, the authentication info and an error upon failure.
 	// When the failure is descope.ErrInvalidAudience the refresh has already taken place, so the
 	// authentication info is returned with only RefreshToken set, to keep a rotated refresh token.
@@ -420,6 +423,7 @@ type Authentication interface {
 	// In case the request cookie can be renewed an automatic renewal is called and returns a new set of cookies to use.
 	// Alternatively use ValidateAndRefreshSessionWithRequest with the incoming request.
 	// A refresh token is never accepted as the session token.
+	// A device-bound session cannot be refreshed here, use ValidateAndRefreshSessionWithRequest for it.
 	// returns true upon success or false, the potentially updated session token and an error upon failure.
 	ValidateAndRefreshSessionWithTokens(ctx context.Context, sessionToken, refreshToken string, options ...descope.SessionValidationOption) (bool, *descope.Token, error)
 
@@ -465,6 +469,7 @@ type Authentication interface {
 
 	// SelectTenantWithToken - Adds a dedicated claim to the JWTs to indicate the tenant on which the user is currently authenticated
 	// Pass options to set the application the selection is remembered for (see SelectTenantOptions).
+	// A device-bound session is rejected here, use SelectTenantWithRequest for it.
 	SelectTenantWithToken(ctx context.Context, tenantID string, refreshToken string, options ...*descope.SelectTenantOptions) (*descope.AuthenticationInfo, error)
 
 	// Logout - Logs out from the current session and deletes the session and refresh cookies in the http response.
